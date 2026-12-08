@@ -1,6 +1,6 @@
 [package]
 name = "dynamic-island"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.95"
 description = "Lightweight dynamic island for the desktop: clock, media, AI usage, notifications, clipboard and system stats"
