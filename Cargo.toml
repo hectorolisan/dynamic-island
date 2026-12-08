@@ -14,6 +14,12 @@ eframe = { version = "0.38", default-features = false, features = ["glow", "defa
 starship-battery = "0.12.0"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system", "gpu"] }
 
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.101.0", features = ["Media_Control", "Foundation"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+mpris = "2.1.0"
+
 [profile.release]
 opt-level = "s"
 lto = true
