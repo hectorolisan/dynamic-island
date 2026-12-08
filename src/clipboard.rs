@@ -181,7 +181,7 @@ pub struct Clipboard {
 impl Clipboard {
     pub fn new(ctx: &egui::Context) -> Self {
         Self {
-            data: poll::spawn(ctx, Duration::from_secs(1), sampler),
+            data: poll::spawn(ctx, Duration::from_secs(1), true, sampler),
             filter: Filter::All,
             textures: HashMap::new(),
             writer: None,
