@@ -76,7 +76,7 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
 - `src/config.rs`: `directories::ProjectDirs` (`dev.hectorolisan.dynamic-island`) for `config.toml` and data.
 - `src/system.rs`: `auto-launch` registers the binary at login. `init_autostart` enables it once on the first
   release run (marker file in the data dir, never in debug builds); the "Inicio" checkbox in the expanded header
-  toggles it afterwards. Tray (`tray-icon`, Windows/macOS only to keep GTK out of Linux) sends `Action`s through a
+  toggles it afterwards. Tray (`tray-icon`; on Linux the `ksni` backend, StatusNotifierItem over D-Bus, keeps GTK out) sends `Action`s through a
   channel drained in `App::logic`, which runs even while the window is hidden.
 - `src/hotkeys.rs`: `global-hotkey` registers Ctrl+Alt+Space (pin expanded until pressed again or hovered),
   Ctrl+Alt+V (clipboard tab) and Ctrl+Alt+P (pomodoro start/pause); events go through a channel drained in
