@@ -1,4 +1,4 @@
-use crate::{clipboard::Clipboard, clock::Clock, credit, media::Media, stats::Stats, theme};
+use crate::{ai::Ai, clipboard::Clipboard, clock::Clock, credit, media::Media, stats::Stats, theme};
 use eframe::egui::{self, Align, Layout, RichText, Vec2, ViewportCommand, pos2, vec2};
 
 const COLLAPSED: Vec2 = vec2(360.0, 40.0);
@@ -50,6 +50,7 @@ pub struct IslandApp {
     stats: Stats,
     clipboard: Clipboard,
     media: Media,
+    ai: Ai,
 }
 
 impl IslandApp {
@@ -63,6 +64,7 @@ impl IslandApp {
             stats: Stats::new(&cc.egui_ctx),
             clipboard: Clipboard::new(&cc.egui_ctx),
             media: Media::new(&cc.egui_ctx),
+            ai: Ai::new(&cc.egui_ctx),
         }
     }
 
@@ -114,6 +116,7 @@ impl IslandApp {
                 Tab::Stats => self.stats.ui(ui, p),
                 Tab::Clipboard => self.clipboard.ui(ui, p),
                 Tab::Media => self.media.ui(ui, p),
+                Tab::Ai => self.ai.ui(ui, p),
                 _ => {
                     ui.label(RichText::new("Próximamente").color(p.muted));
                 }
