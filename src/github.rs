@@ -2,6 +2,7 @@ use crate::i18n::t;
 use crate::notify::{Event, Kind, Source};
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
@@ -70,8 +71,19 @@ pub fn parse_notifications(v: &Value) -> Vec<Event> {
         .collect()
 }
 
+/// First absolute `dir/name` that exists. Relative entries would resolve against the working dir.
+fn find_in(path: &std::ffi::OsStr, name: &str) -> Option<PathBuf> {
+    std::env::split_paths(path)
+        .filter(|d| d.is_absolute())
+        .map(|d| d.join(name))
+        .find(|p| p.is_file())
+}
+
 fn gh_token() -> Option<String> {
-    let mut cmd = Command::new("gh");
+    // Resolve from PATH ourselves: on Windows `Command` checks our own exe folder first,
+    // so a `gh.exe` dropped next to a downloaded binary would run.
+    let name = if cfg!(windows) { "gh.exe" } else { "gh" };
+    let mut cmd = Command::new(find_in(&std::env::var_os("PATH")?, name)?);
     cmd.args(["auth", "token"]);
     #[cfg(windows)]
     {
@@ -168,6 +180,17 @@ mod tests {
                       {"contributionDays":[{"contributionCount":4}]}]}}}}});
         assert_eq!(parse_calendar(&v), Some((5, vec![1, 0, 4])));
         assert_eq!(parse_calendar(&json!({"errors": []})), None);
+    }
+
+    #[test]
+    fn finds_gh_only_in_absolute_path_entries() {
+        let dir = std::env::temp_dir().join(format!("di-gh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("gh-test"), "").unwrap();
+        let path = std::env::join_paths([PathBuf::from("relative"), dir.clone()]).unwrap();
+        assert_eq!(find_in(&path, "gh-test"), Some(dir.join("gh-test")));
+        assert_eq!(find_in(&path, "missing"), None);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
