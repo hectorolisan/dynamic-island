@@ -129,7 +129,12 @@ pub fn install(ctx: &egui::Context) {
         .families
         .insert(pixel(), [vec!["geist-pixel".into()], fallback].concat());
     ctx.set_fonts(fonts);
+    apply_style(ctx);
+    ctx.set_theme(ThemePreference::System);
+}
 
+/// Per-theme style from the current palette; call again after the accent changes.
+pub fn apply_style(ctx: &egui::Context) {
     for theme in [Theme::Dark, Theme::Light] {
         let p = palette(theme);
         ctx.style_mut_of(theme, |style| {
@@ -145,19 +150,18 @@ pub fn install(ctx: &egui::Context) {
             v.extreme_bg_color = p.card;
             v.faint_bg_color = p.card;
             v.hyperlink_color = p.fg;
-            v.selection.bg_fill = p.border;
-            v.selection.stroke = egui::Stroke::new(1.0, p.fg);
+            v.selection.bg_fill = p.brand.linear_multiply(0.22);
+            v.selection.stroke = egui::Stroke::new(1.0, p.brand);
             for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
                 w.corner_radius = 6.into();
             }
             v.widgets.inactive.weak_bg_fill = p.card;
             v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, p.border);
             v.widgets.hovered.weak_bg_fill = p.border;
-            v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, p.border);
+            v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, p.brand.linear_multiply(0.6));
             v.widgets.active.weak_bg_fill = p.border;
         });
     }
-    ctx.set_theme(ThemePreference::System);
 }
 
 #[cfg(test)]

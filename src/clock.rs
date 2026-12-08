@@ -1,6 +1,6 @@
 use crate::theme::{self, Palette};
 use chrono::{Datelike, Local, NaiveDateTime, Timelike};
-use eframe::egui::{self, FontId, RichText};
+use eframe::egui::{self, FontId, RichText, text::LayoutJob};
 use std::time::{Duration, Instant};
 
 const WEEKDAYS: [&str; 7] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
@@ -150,21 +150,24 @@ impl Clock {
         ctx.request_repaint_after(Duration::from_secs(1));
     }
 
-    pub fn compact(&self, ui: &mut egui::Ui, p: &Palette) {
+    /// One text job so the pill can center it as a single label.
+    pub fn compact(&self, p: &Palette) -> LayoutJob {
+        let mut job = LayoutJob::default();
         let now = Local::now().naive_local();
-        ui.label(
-            RichText::new(time(now))
-                .font(FontId::new(15.0, theme::pixel()))
-                .color(p.fg),
+        job.append(
+            &time(now),
+            0.0,
+            egui::TextFormat::simple(FontId::new(15.0, theme::pixel()), p.fg),
         );
         if self.pomodoro.active() {
             let left = mmss(self.pomodoro.remaining(Instant::now()));
-            ui.label(
-                RichText::new(format!("● {left}"))
-                    .font(theme::mono(12.0))
-                    .color(p.brand),
+            job.append(
+                &format!("● {left}"),
+                8.0,
+                egui::TextFormat::simple(theme::mono(12.0), p.brand),
             );
         }
+        job
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, p: &Palette) {
@@ -192,7 +195,10 @@ impl Clock {
                         if ui.button("Pausa").clicked() {
                             pomo.pause(instant);
                         }
-                    } else if ui.button("Iniciar").clicked() {
+                    } else if ui
+                        .add(egui::Button::new(RichText::new("Iniciar").color(p.bg)).fill(p.brand))
+                        .clicked()
+                    {
                         pomo.start(instant);
                     }
                     if ui.button("Saltar").clicked() {

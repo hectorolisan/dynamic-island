@@ -28,12 +28,14 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   `app::IslandApp`.
 - `src/app.rs` owns the UI state (`expanded`, `settings`, `tab`). `hover` expands while the pointer is over the
   window and collapses `CLOSE_DELAY` after it leaves. The gear (painted, no font has the glyph) opens the settings view:
-  autostart, accent color and the credit (only shown there). `place_window` resizes the viewport and recenters it at the top
+  autostart, accent color and the credit (only shown there, pinned to the bottom). The collapsed pill (150×32) shows
+  one centered label: the agent toast if any, else `Clock::compact` (time + pomodoro as a single `LayoutJob`). `place_window` resizes the viewport and recenters it at the top
   of the monitor whenever the size changes (`top_center`). `clear_color` is transparent; the pill is an `egui::Frame`.
 - `src/theme.rs` holds the design tokens (`DARK`/`LIGHT` palettes, same values as hectorolisan's web projects), embeds
   the Geist fonts (`pixel()` family for clock digits) and sets per-theme styles; `ThemePreference::System` follows the
   OS light/dark mode. Always read colors from `theme::palette(ctx.theme())`, never hardcode them. `brand` comes from the accent
-  (`ACCENTS`, same 17 colors + default as clock-pwa-web), persisted in `<data_dir>/state.toml` (`config::State`).
+  (`ACCENTS`, same 17 colors + default as clock-pwa-web), persisted in `<data_dir>/state.toml` (`config::State`). `apply_style` rebuilds the per-theme style (selection,
+  hover strokes) after an accent change; active tabs and primary buttons use `brand`.
 - `src/clock.rs`: local time/date (`chrono`, Spanish names) and `Pomodoro` (25/5/15, long break every 4 rounds).
   Time-dependent logic takes `Instant` arguments so tests need no sleeping. `Clock::update` repaints once a second.
 - `src/poll.rs`: `poll::spawn(ctx, every, make)` builds a sampler inside its own thread (OS handles such as GPU or
