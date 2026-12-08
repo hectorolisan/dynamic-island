@@ -4,6 +4,7 @@ mod app;
 mod clipboard;
 mod clock;
 mod credit;
+mod media;
 mod poll;
 mod stats;
 mod theme;

@@ -40,6 +40,10 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
 - `src/clipboard.rs`: `arboard` polled every 1 s into `History` (newest first, deduped by hash, 30 entries).
   `looks_like_code` scores symbols/keywords/indentation to tag `Kind::Code`. Image textures are cached by entry id
   and pruned when entries leave the history. Clicking an entry writes it back with a UI-thread `arboard::Clipboard`.
+- `src/media/`: `mod.rs` is platform-neutral (`NowPlaying`, `Command`, `app_name`, `parse_tabbed`, UI); each OS file
+  exposes `sampler()` and `send(cmd, np)`. Windows uses GSMTC (`windows` crate, `.join()` blocks), Linux MPRIS over
+  D-Bus, macOS `osascript` against Spotify/Music because MediaRemote is closed to third-party apps since 15.4
+  (browser media is not visible there). Commands run on a short-lived thread.
 - `src/credit.rs` draws the Canary flag pixel heart (as a plain mesh: tiny feathered rects fade out), the "Desarrollado por hectorolisan" link and the "Código" button.
 - Keep it light: no async runtime, poll data sources from background threads only when needed and call
   `request_repaint_after` instead of continuous repaints.

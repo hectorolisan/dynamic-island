@@ -7,6 +7,7 @@ Lightweight dynamic island for the desktop (Windows, macOS and Linux): clock, po
 - **Geist** — Geist, Geist Mono and Geist Pixel fonts embedded in the binary
 - **sysinfo + starship-battery** — CPU, memory, GPU and battery
 - **arboard** — clipboard text and images
+- **windows / mpris** — now playing via GSMTC (Windows) and MPRIS (Linux); Spotify and Music via AppleScript on macOS
 - **Clippy + rustfmt** — linting and formatting
 - **cargo test** — unit tests of the logic
 
@@ -21,6 +22,7 @@ dynamic-island/
 │   ├── main.rs          # window options and entry point
 │   ├── app.rs           # pill/expanded layout and tabs
 │   ├── clock.rs         # clock, Spanish date and pomodoro
+│   ├── media/           # now playing: windows.rs (GSMTC), linux.rs (MPRIS), macos.rs (AppleScript)
 │   ├── clipboard.rs     # clipboard history and filters
 │   ├── stats.rs         # CPU, memory, GPU, battery
 │   ├── poll.rs          # background sampler threads
