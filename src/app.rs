@@ -398,7 +398,7 @@ impl eframe::App for IslandApp {
         [0.0; 4]
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.hover(&ctx);
         let t = ctx.animate_bool_with_time_and_easing(
@@ -408,6 +408,7 @@ impl eframe::App for IslandApp {
             egui::emath::easing::cubic_out,
         );
         self.place_window(&ctx, size_at(t));
+        system::keep_no_activate(frame);
         self.clock.update(&ctx);
         self.notifications.update(&ctx);
         if !shown_tabs(&self.state.hidden).contains(&self.tab) {

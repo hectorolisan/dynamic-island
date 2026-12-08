@@ -38,25 +38,52 @@ pub fn init_autostart() {
     let _ = std::fs::write(marker, "");
 }
 
-/// Windows forces a DWM drop shadow plus a 1px top border and rounded corners on undecorated windows:
-/// strip them so only the egui pill is visible.
 #[cfg(target_os = "windows")]
-pub fn flatten_window(cc: &eframe::CreationContext<'_>) {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use windows::Win32::Foundation::HWND;
+fn hwnd(window: &impl raw_window_handle::HasWindowHandle) -> Option<windows::Win32::Foundation::HWND> {
+    let raw_window_handle::RawWindowHandle::Win32(h) = window.window_handle().ok()?.as_raw() else {
+        return None;
+    };
+    Some(windows::Win32::Foundation::HWND(h.hwnd.get() as *mut _))
+}
+
+/// egui-winit asks winit for the undecorated-window shadow, and winit pays for it by moving the client area 1px down:
+/// a stray line on top and the pill's bottom edge cut off. A subclass answers `WM_NCCALCSIZE` first so the client
+/// area is the whole window. DWM's shadow, border and rounded corners are stripped too.
+#[cfg(target_os = "windows")]
+pub fn flatten_window(window: &impl raw_window_handle::HasWindowHandle) {
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::Graphics::Dwm::{
         DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
         DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
     };
     use windows::Win32::UI::Controls::MARGINS;
-    let Ok(handle) = cc.window_handle() else { return };
-    let RawWindowHandle::Win32(h) = handle.as_raw() else {
-        return;
+    use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, WM_NCCALCSIZE,
     };
-    let hwnd = HWND(h.hwnd.get() as *mut _);
+
+    unsafe extern "system" fn proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _id: usize,
+        _data: usize,
+    ) -> LRESULT {
+        if msg == WM_NCCALCSIZE && wparam.0 != 0 {
+            return LRESULT(0);
+        }
+        // SAFETY: forwards the message untouched to the next window procedure.
+        unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+    }
+
+    let Some(hwnd) = hwnd(window) else { return };
     let (none, square) = (DWMWA_COLOR_NONE, DWMWCP_DONOTROUND);
-    // SAFETY: valid HWND of our own window; attribute pointers live for the call.
+    // SAFETY: valid HWND of our own window, used on its UI thread; attribute pointers live for the call.
     unsafe {
+        let _ = SetWindowSubclass(hwnd, Some(proc), 1, 0);
+        let flags = SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+        let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, flags);
         let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS::default());
         let _ = DwmSetWindowAttribute(
             hwnd,
@@ -76,25 +103,26 @@ pub fn flatten_window(cc: &eframe::CreationContext<'_>) {
 #[cfg(not(target_os = "windows"))]
 pub fn flatten_window(_cc: &eframe::CreationContext<'_>) {}
 
-/// Clicks on the island must not pull focus away from the app the user is typing in.
+/// Clicks on the island must not pull focus away from the app the user is typing in. winit rewrites the extended
+/// style when it handles some window changes, so call this every frame: it only writes when the flag is gone.
 #[cfg(target_os = "windows")]
-pub fn no_activate(cc: &eframe::CreationContext<'_>) {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use windows::Win32::Foundation::HWND;
+pub fn keep_no_activate(window: &impl raw_window_handle::HasWindowHandle) {
     use windows::Win32::UI::WindowsAndMessaging::{
         GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE,
     };
-    let Ok(handle) = cc.window_handle() else { return };
-    let RawWindowHandle::Win32(h) = handle.as_raw() else {
-        return;
-    };
-    let hwnd = HWND(h.hwnd.get() as *mut _);
+    let Some(hwnd) = hwnd(window) else { return };
+    let flag = WS_EX_NOACTIVATE.0 as isize;
     // SAFETY: valid HWND of our own window.
     unsafe {
-        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        if ex & flag == 0 {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | flag);
+        }
     }
 }
+
+#[cfg(not(target_os = "windows"))]
+pub fn keep_no_activate<T>(_window: &T) {}
 
 /// Accessory apps have no Dock icon and don't take over the menu bar.
 #[cfg(target_os = "macos")]
@@ -105,7 +133,8 @@ pub fn no_activate(_cc: &eframe::CreationContext<'_>) {
     }
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+/// Windows uses `keep_no_activate` every frame.
+#[cfg(not(target_os = "macos"))]
 pub fn no_activate(_cc: &eframe::CreationContext<'_>) {}
 
 /// White capsule on transparent background, `w`x`h` RGBA.
