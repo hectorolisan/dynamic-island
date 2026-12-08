@@ -1,5 +1,6 @@
 use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, FontId, TextStyle, Theme, ThemePreference};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Design tokens, same values as hectorolisan's web projects.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,10 +31,59 @@ pub const LIGHT: Palette = Palette {
     brand: Color32::from_rgb(0x33, 0x3b, 0x4b),
 };
 
+const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
+    Color32::from_rgb(r, g, b)
+}
+
+/// Accent colors from clock-pwa-web: (name, light, dark). Tailwind 600/700 on light, 400 on dark.
+pub const ACCENTS: [(&str, Color32, Color32); 18] = [
+    ("default", rgb(0x33, 0x3b, 0x4b), rgb(0xaa, 0xb3, 0xc6)),
+    ("red", rgb(0xe7, 0x00, 0x0b), rgb(0xff, 0x64, 0x67)),
+    ("orange", rgb(0xca, 0x35, 0x00), rgb(0xff, 0x89, 0x04)),
+    ("amber", rgb(0xbb, 0x4d, 0x00), rgb(0xff, 0xb9, 0x00)),
+    ("yellow", rgb(0xa6, 0x5f, 0x00), rgb(0xfd, 0xc7, 0x00)),
+    ("lime", rgb(0x49, 0x7d, 0x00), rgb(0x9a, 0xe6, 0x00)),
+    ("green", rgb(0x00, 0x82, 0x36), rgb(0x05, 0xdf, 0x72)),
+    ("emerald", rgb(0x00, 0x99, 0x66), rgb(0x00, 0xd4, 0x92)),
+    ("teal", rgb(0x00, 0x96, 0x89), rgb(0x00, 0xd5, 0xbe)),
+    ("cyan", rgb(0x00, 0x92, 0xb8), rgb(0x00, 0xd3, 0xf2)),
+    ("sky", rgb(0x00, 0x84, 0xd1), rgb(0x00, 0xbc, 0xff)),
+    ("blue", rgb(0x15, 0x5d, 0xfc), rgb(0x51, 0xa2, 0xff)),
+    ("indigo", rgb(0x4f, 0x39, 0xf6), rgb(0x7c, 0x86, 0xff)),
+    ("violet", rgb(0x7f, 0x22, 0xfe), rgb(0xa6, 0x84, 0xff)),
+    ("purple", rgb(0x98, 0x10, 0xfa), rgb(0xc2, 0x7a, 0xff)),
+    ("fuchsia", rgb(0xc8, 0x00, 0xde), rgb(0xed, 0x6a, 0xff)),
+    ("pink", rgb(0xe6, 0x00, 0x76), rgb(0xfb, 0x64, 0xb6)),
+    ("rose", rgb(0xec, 0x00, 0x3f), rgb(0xff, 0x63, 0x7e)),
+];
+
+static ACCENT: AtomicUsize = AtomicUsize::new(0);
+
+pub fn accent_index(name: &str) -> usize {
+    ACCENTS.iter().position(|a| a.0 == name).unwrap_or(0)
+}
+
+pub fn accent() -> usize {
+    ACCENT.load(Ordering::Relaxed)
+}
+
+pub fn set_accent(index: usize) {
+    ACCENT.store(index.min(ACCENTS.len() - 1), Ordering::Relaxed);
+}
+
+pub fn accent_color(index: usize, theme: Theme) -> Color32 {
+    let (_, light, dark) = ACCENTS[index.min(ACCENTS.len() - 1)];
+    if theme == Theme::Dark { dark } else { light }
+}
+
 pub fn palette(theme: Theme) -> Palette {
-    match theme {
+    let base = match theme {
         Theme::Dark => DARK,
         Theme::Light => LIGHT,
+    };
+    Palette {
+        brand: accent_color(accent(), theme),
+        ..base
     }
 }
 
@@ -116,8 +166,17 @@ mod tests {
 
     #[test]
     fn palettes_follow_theme() {
+        set_accent(0);
         assert_eq!(palette(Theme::Dark), DARK);
         assert_eq!(palette(Theme::Light), LIGHT);
         assert_ne!(DARK.fg, LIGHT.fg);
+    }
+
+    #[test]
+    fn accents_lookup() {
+        assert_eq!(accent_index("teal"), 8);
+        assert_eq!(accent_index("nope"), 0);
+        assert_eq!(accent_color(8, Theme::Dark), rgb(0x00, 0xd5, 0xbe));
+        assert_eq!(accent_color(99, Theme::Light), ACCENTS[17].1);
     }
 }

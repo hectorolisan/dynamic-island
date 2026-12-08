@@ -23,6 +23,9 @@ snippets with the right binary path, or add them by hand:
 
 - **Claude Code** (`~/.claude/settings.json`): a `command` hook on `Stop` and `Notification` running
   `"<path>/dynamic-island" hook claude`.
+- **Claude usage limits**: a `statusLine` command running `"<path>/dynamic-island" hook statusline`. Claude Code
+  only exposes the 5 h / 7 d limits to status line commands (Pro/Max subscribers); the island stores them and prints a
+  short `model · 5h · 7d` line back.
 - **Codex** (`~/.codex/config.toml`): `notify = ["<path>/dynamic-island", "hook", "codex"]`.
 
 ## GitHub

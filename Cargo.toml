@@ -24,7 +24,14 @@ ureq = { version = "3.6.0", default-features = false, features = ["json", "nativ
 tray-icon = { version = "0.28.0", default-features = false }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.101.0", features = ["Media_Control", "Foundation"] }
+raw-window-handle = "0.6.2"
+windows = { version = "0.101.0", features = [
+    "Media_Control",
+    "Foundation",
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_UI_Controls",
+] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 mpris = "2.1.0"

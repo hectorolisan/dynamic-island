@@ -2,7 +2,7 @@ use crate::{
     ai::Ai,
     clipboard::Clipboard,
     clock::Clock,
-    credit,
+    config, credit,
     media::Media,
     notify::Notifications,
     stats::Stats,
@@ -10,9 +10,12 @@ use crate::{
     theme,
 };
 use eframe::egui::{self, Align, Layout, RichText, Vec2, ViewportCommand, pos2, vec2};
+use std::time::{Duration, Instant};
 
-const COLLAPSED: Vec2 = vec2(360.0, 40.0);
-const EXPANDED: Vec2 = vec2(560.0, 340.0);
+pub const COLLAPSED: Vec2 = vec2(240.0, 32.0);
+const EXPANDED: Vec2 = vec2(560.0, 250.0);
+/// Grace period before collapsing once the pointer leaves.
+const CLOSE_DELAY: Duration = Duration::from_millis(350);
 const TOP_MARGIN: f32 = 8.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +57,8 @@ pub fn top_center(monitor: Vec2, size: Vec2) -> egui::Pos2 {
 
 pub struct IslandApp {
     expanded: bool,
+    settings: bool,
+    last_hover: Instant,
     tab: Tab,
     placed_for: Option<Vec2>,
     clock: Clock,
@@ -70,9 +75,13 @@ pub struct IslandApp {
 impl IslandApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::install(&cc.egui_ctx);
+        theme::set_accent(theme::accent_index(&config::load_state().accent));
+        system::flatten_window(cc);
         system::init_autostart();
         Self {
             expanded: false,
+            settings: false,
+            last_hover: Instant::now(),
             tab: Tab::Clock,
             placed_for: None,
             clock: Clock::default(),
@@ -115,39 +124,105 @@ impl IslandApp {
         });
     }
 
+    /// Expands on hover, collapses shortly after the pointer leaves.
+    fn hover(&mut self, ctx: &egui::Context) {
+        if ctx.input(|i| i.pointer.hover_pos().is_some()) {
+            self.last_hover = Instant::now();
+            self.expanded = true;
+        } else if self.expanded {
+            if self.last_hover.elapsed() >= CLOSE_DELAY {
+                self.expanded = false;
+                self.settings = false;
+            } else {
+                ctx.request_repaint_after(CLOSE_DELAY);
+            }
+        }
+    }
+
     fn expanded_view(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
         ui.horizontal(|ui| {
             for tab in Tab::ALL {
-                let text = RichText::new(tab.label()).color(if self.tab == tab { p.fg } else { p.muted });
-                if ui.selectable_label(self.tab == tab, text).clicked() {
+                let active = !self.settings && self.tab == tab;
+                let text = RichText::new(tab.label()).color(if active { p.fg } else { p.muted });
+                if ui.selectable_label(active, text).clicked() {
                     self.tab = tab;
+                    self.settings = false;
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.small_button("▲").on_hover_text("Contraer").clicked() {
-                    self.expanded = false;
-                }
-                let start = ui.checkbox(&mut self.autostart, RichText::new("Inicio").small().color(p.muted));
-                if start.on_hover_text("Abrir al iniciar el sistema").changed() {
-                    system::set_autostart(self.autostart);
+                if gear(ui, p, self.settings).on_hover_text("Ajustes").clicked() {
+                    self.settings = !self.settings;
                 }
             });
         });
         ui.separator();
-        let body = ui.available_height() - 28.0;
-        egui::ScrollArea::vertical()
-            .max_height(body)
-            .auto_shrink([false, false])
-            .show(ui, |ui| match self.tab {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            if self.settings {
+                self.settings_view(ui, p);
+                return;
+            }
+            match self.tab {
                 Tab::Clock => self.clock.ui(ui, p),
                 Tab::Stats => self.stats.ui(ui, p),
                 Tab::Clipboard => self.clipboard.ui(ui, p),
                 Tab::Media => self.media.ui(ui, p),
                 Tab::Ai => self.ai.ui(ui, p),
                 Tab::Notifications => self.notifications.ui(ui, p),
-            });
-        ui.with_layout(Layout::bottom_up(Align::Center), |ui| credit::show(ui, p));
+            }
+        });
     }
+
+    fn settings_view(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
+        let start = ui.checkbox(&mut self.autostart, "Abrir al iniciar el sistema");
+        if start.changed() {
+            system::set_autostart(self.autostart);
+        }
+        ui.add_space(6.0);
+        ui.label(RichText::new("Color principal").color(p.muted).small());
+        ui.horizontal_wrapped(|ui| {
+            let theme = ui.ctx().theme();
+            for (i, (name, ..)) in theme::ACCENTS.iter().enumerate() {
+                if swatch(ui, p, theme::accent_color(i, theme), i == theme::accent())
+                    .on_hover_text(*name)
+                    .clicked()
+                {
+                    theme::set_accent(i);
+                    config::save_state(&config::State {
+                        accent: (*name).to_owned(),
+                    });
+                }
+            }
+        });
+        ui.add_space(14.0);
+        credit::show(ui, p);
+    }
+}
+
+/// Gear icon painted by hand: no font in the binary has the glyph.
+fn gear(ui: &mut egui::Ui, p: &theme::Palette, active: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
+    let color = if active || response.hovered() { p.fg } else { p.muted };
+    let (c, painter) = (rect.center(), ui.painter());
+    for i in 0..8 {
+        let dir = egui::Vec2::angled(i as f32 * std::f32::consts::TAU / 8.0);
+        painter.line_segment([c + dir * 5.0, c + dir * 8.0], egui::Stroke::new(2.6, color));
+    }
+    painter.circle_stroke(c, 4.6, egui::Stroke::new(2.2, color));
+    response
+}
+
+fn swatch(ui: &mut egui::Ui, p: &theme::Palette, color: egui::Color32, selected: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
+    let painter = ui.painter();
+    painter.circle_filled(rect.center(), 7.0, color);
+    if selected || response.hovered() {
+        painter.circle_stroke(
+            rect.center(),
+            8.5,
+            egui::Stroke::new(1.5, if selected { p.fg } else { p.muted }),
+        );
+    }
+    response
 }
 
 impl eframe::App for IslandApp {
@@ -170,16 +245,21 @@ impl eframe::App for IslandApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.hover(&ctx);
         self.place_window(&ctx);
         self.clock.update(&ctx);
         self.notifications.update(&ctx);
         let p = theme::palette(ctx.theme());
-        let frame = egui::Frame::new()
+        let (radius, margin) = if self.expanded {
+            (18, egui::Margin::symmetric(14, 10))
+        } else {
+            (16, egui::Margin::symmetric(12, 0))
+        };
+        egui::Frame::new()
             .fill(p.bg)
             .stroke(egui::Stroke::new(1.0, p.border))
-            .corner_radius(20)
-            .inner_margin(egui::Margin::symmetric(14, 8));
-        let response = frame
+            .corner_radius(radius)
+            .inner_margin(margin)
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 if self.expanded {
@@ -187,11 +267,7 @@ impl eframe::App for IslandApp {
                 } else {
                     self.collapsed(ui, &p);
                 }
-            })
-            .response;
-        if !self.expanded && response.interact(egui::Sense::click()).clicked() {
-            self.expanded = true;
-        }
+            });
     }
 }
 
@@ -202,7 +278,7 @@ mod tests {
     #[test]
     fn centers_on_monitor() {
         let pos = top_center(vec2(1920.0, 1080.0), COLLAPSED);
-        assert_eq!(pos, pos2(780.0, TOP_MARGIN));
+        assert_eq!(pos, pos2(840.0, TOP_MARGIN));
     }
 
     #[test]

@@ -575,6 +575,7 @@ dependencies = [
  "directories",
  "eframe",
  "mpris",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "starship-battery",

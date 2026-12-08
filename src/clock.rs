@@ -154,7 +154,7 @@ impl Clock {
         let now = Local::now().naive_local();
         ui.label(
             RichText::new(time(now))
-                .font(FontId::new(18.0, theme::pixel()))
+                .font(FontId::new(15.0, theme::pixel()))
                 .color(p.fg),
         );
         if self.pomodoro.active() {

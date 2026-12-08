@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// `config.toml` in the OS config dir. Every field is optional.
@@ -32,6 +32,29 @@ pub fn load() -> Config {
         .unwrap_or_default()
 }
 
+/// UI choices written by the app itself (`state.toml` in the data dir), kept apart from the user's config.
+#[derive(Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct State {
+    pub accent: String,
+}
+
+pub fn parse_state(text: &str) -> State {
+    toml::from_str(text).unwrap_or_default()
+}
+
+pub fn load_state() -> State {
+    std::fs::read_to_string(data_dir().join("state.toml"))
+        .map(|t| parse_state(&t))
+        .unwrap_or_default()
+}
+
+pub fn save_state(state: &State) {
+    let Ok(text) = toml::to_string(state) else { return };
+    let _ = std::fs::create_dir_all(data_dir());
+    let _ = std::fs::write(data_dir().join("state.toml"), text);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -41,5 +64,12 @@ mod tests {
         assert_eq!(parse("").github_token, None);
         assert_eq!(parse("github_token = \"abc\"").github_token.as_deref(), Some("abc"));
         assert_eq!(parse("not = [valid"), Config::default());
+    }
+
+    #[test]
+    fn state_roundtrip() {
+        let state = State { accent: "teal".into() };
+        assert_eq!(parse_state(&toml::to_string(&state).unwrap()), state);
+        assert_eq!(parse_state("garbage ="), State::default());
     }
 }

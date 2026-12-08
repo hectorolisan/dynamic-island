@@ -6,7 +6,7 @@ This file provides guidance to coding agents when working with code in this repo
 
 **Dynamic Island** is a lightweight desktop "dynamic island" for Windows, macOS and Linux, written in Rust with
 `eframe`/`egui` 0.38 (`glow` backend, default features off to stay small). A borderless, transparent, always-on-top
-pill sits at the top center of the screen and expands on click into tabs: clock + pomodoro, now playing, AI usage,
+pill sits at the top center of the screen and expands on hover into tabs: clock + pomodoro, now playing, AI usage,
 notifications, clipboard and system stats. Visible text is in Spanish; code, docs and commits in English. MIT license.
 
 ## Commands
@@ -26,11 +26,14 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
 
 - `src/main.rs` builds the viewport (no decorations, transparent, always on top, no taskbar entry) and runs
   `app::IslandApp`.
-- `src/app.rs` owns the UI state (`expanded`, `tab`). `place_window` resizes the viewport and recenters it at the top
+- `src/app.rs` owns the UI state (`expanded`, `settings`, `tab`). `hover` expands while the pointer is over the
+  window and collapses `CLOSE_DELAY` after it leaves. The gear (painted, no font has the glyph) opens the settings view:
+  autostart, accent color and the credit (only shown there). `place_window` resizes the viewport and recenters it at the top
   of the monitor whenever the size changes (`top_center`). `clear_color` is transparent; the pill is an `egui::Frame`.
 - `src/theme.rs` holds the design tokens (`DARK`/`LIGHT` palettes, same values as hectorolisan's web projects), embeds
   the Geist fonts (`pixel()` family for clock digits) and sets per-theme styles; `ThemePreference::System` follows the
-  OS light/dark mode. Always read colors from `theme::palette(ctx.theme())`, never hardcode them.
+  OS light/dark mode. Always read colors from `theme::palette(ctx.theme())`, never hardcode them. `brand` comes from the accent
+  (`ACCENTS`, same 17 colors + default as clock-pwa-web), persisted in `<data_dir>/state.toml` (`config::State`).
 - `src/clock.rs`: local time/date (`chrono`, Spanish names) and `Pomodoro` (25/5/15, long break every 4 rounds).
   Time-dependent logic takes `Instant` arguments so tests need no sleeping. `Clock::update` repaints once a second.
 - `src/poll.rs`: `poll::spawn(ctx, every, make)` builds a sampler inside its own thread (OS handles such as GPU or
@@ -48,7 +51,8 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   (`CODEX_HOME`) every 30 s, files touched in the last 8 days only, re-parsing a file only when its mtime changes.
   Claude lines repeat per content block: dedupe by `message.id:requestId`. Tokens include cache reads/writes.
   Codex `token_count` events give per-turn tokens and `rate_limits` (5 h / weekly). An agent is "Activo" when a log
-  changed in the last 2 min. Claude limits are not in local logs.
+  changed in the last 2 min. Claude limits are not in local logs: `hook statusline` (Claude Code `statusLine` command) writes `rate_limits` to
+  `<data_dir>/claude-limits.json`; expired windows are dropped. Agents not installed are hidden.
 - `src/notify.rs`: `main` handles `dynamic-island hook claude|codex` before opening any window: it parses the
   Claude hook stdin (`Stop`, `Notification`) or the Codex `notify` argument and appends an `Event` to
   `<data_dir>/events.jsonl` (last 50 kept). Hooks always exit 0. The UI tails that file, merges GitHub
@@ -61,7 +65,9 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   release run (marker file in the data dir, never in debug builds); the "Inicio" checkbox in the expanded header
   toggles it afterwards. Tray (`tray-icon`, Windows/macOS only to keep GTK out of Linux) sends `Action`s through a
   channel drained in `App::logic`, which runs even while the window is hidden.
-- `src/credit.rs` draws the Canary flag pixel heart (as a plain mesh: tiny feathered rects fade out), the "Desarrollado por hectorolisan" link and the "Código" button.
+- `system::flatten_window` (Windows) strips the DWM shadow, 1px border and rounded corners that winit forces on
+  undecorated windows; macOS uses `with_has_shadow(false)`.
+- `src/credit.rs` centers itself using last frame's measured width and draws the Canary flag pixel heart (as a plain mesh: tiny feathered rects fade out), the "Desarrollado por hectorolisan" link and the "Código" button.
 - Keep it light: no async runtime, poll data sources from background threads only when needed and call
   `request_repaint_after` instead of continuous repaints.
 

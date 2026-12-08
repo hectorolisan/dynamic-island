@@ -147,6 +147,12 @@ pub fn run_hook(args: &[String]) -> i32 {
             from_claude(&input, now)
         }
         Some("codex") => args.get(1).and_then(|j| from_codex(j, now)),
+        Some("statusline") => {
+            let mut input = String::new();
+            let _ = std::io::stdin().read_to_string(&mut input);
+            crate::ai::statusline_hook(&input);
+            None
+        }
         _ => None,
     };
     // Hooks must never break the agent: always exit 0.
@@ -158,8 +164,9 @@ pub fn run_hook(args: &[String]) -> i32 {
 
 pub fn claude_snippet(exe: &str) -> String {
     let cmd = serde_json::to_string(&format!("\"{exe}\" hook claude")).unwrap_or_default();
+    let status = serde_json::to_string(&format!("\"{exe}\" hook statusline")).unwrap_or_default();
     format!(
-        "\"hooks\": {{\n  \"Stop\": [{{ \"hooks\": [{{ \"type\": \"command\", \"command\": {cmd} }}] }}],\n  \"Notification\": [{{ \"hooks\": [{{ \"type\": \"command\", \"command\": {cmd} }}] }}]\n}}"
+        "\"statusLine\": {{ \"type\": \"command\", \"command\": {status} }},\n\"hooks\": {{\n  \"Stop\": [{{ \"hooks\": [{{ \"type\": \"command\", \"command\": {cmd} }}] }}],\n  \"Notification\": [{{ \"hooks\": [{{ \"type\": \"command\", \"command\": {cmd} }}] }}]\n}}"
     )
 }
 
