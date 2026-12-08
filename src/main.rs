@@ -3,6 +3,8 @@
 mod app;
 mod clock;
 mod credit;
+mod poll;
+mod stats;
 mod theme;
 
 use eframe::egui;

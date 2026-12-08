@@ -5,6 +5,7 @@ Lightweight dynamic island for the desktop (Windows, macOS and Linux): clock, po
 - **Rust** — single native binary, starts with the system
 - **egui / eframe** — immediate-mode UI rendered with OpenGL (`glow`), repaints only when needed
 - **Geist** — Geist, Geist Mono and Geist Pixel fonts embedded in the binary
+- **sysinfo + starship-battery** — CPU, memory, GPU and battery
 - **Clippy + rustfmt** — linting and formatting
 - **cargo test** — unit tests of the logic
 
@@ -19,6 +20,8 @@ dynamic-island/
 │   ├── main.rs          # window options and entry point
 │   ├── app.rs           # pill/expanded layout and tabs
 │   ├── clock.rs         # clock, Spanish date and pomodoro
+│   ├── stats.rs         # CPU, memory, GPU, battery
+│   ├── poll.rs          # background sampler threads
 │   ├── theme.rs         # design tokens, fonts, light/dark
 │   └── credit.rs        # footer credit
 ├── .github/workflows/   # CI: fmt, clippy, test on 3 OSes
