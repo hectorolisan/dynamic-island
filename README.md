@@ -31,9 +31,11 @@ list empties it):
 
 - **Claude Code** (`~/.claude/settings.json`): a `command` hook on `Stop` and `Notification` running
   `"<path>/dynamic-island" hook claude`.
-- **Claude usage limits**: a `statusLine` command running `"<path>/dynamic-island" hook statusline`. Claude Code
-  only exposes the 5 h / 7 d limits to status line commands (Pro/Max subscribers); the island stores them and prints a
-  short `model · 5h · 7d` line back.
+- **Claude usage limits**: shown automatically when the AI tab opens if you have signed in to the Claude Code CLI
+  once (`claude`, then `/login`). The island reads `~/.claude/.credentials.json`, refreshes the token like Claude Code
+  does and calls the same (undocumented) endpoint as `/usage`. On macOS the login lives in the Keychain, so use a
+  `statusLine` command running `"<path>/dynamic-island" hook statusline` instead (Pro/Max/Team); the island stores
+  the limits and prints a short `model · 5h · 7d` line back.
 - **Codex** (`~/.codex/config.toml`): `notify = ["<path>/dynamic-island", "hook", "codex"]`.
 - **Anything else** (scripts, CI, other agents):
   `dynamic-island hook notify --title "Build" --body "Finished in 2m" --kind done` (`done`, `waiting` or `info`).

@@ -12,6 +12,7 @@ pub fn sampler() -> impl FnMut() -> Option<NowPlaying> {
             app: app_name(player.identity()),
             playing: player.get_playback_status().ok() == Some(PlaybackStatus::Playing),
             source: String::new(),
+            art: None,
         })
     }
 }

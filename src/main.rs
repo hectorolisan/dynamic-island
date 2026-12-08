@@ -2,6 +2,7 @@
 
 mod ai;
 mod app;
+mod claude_api;
 mod clipboard;
 mod clock;
 mod config;
@@ -15,6 +16,7 @@ mod poll;
 mod stats;
 mod system;
 mod theme;
+mod widgets;
 
 use eframe::egui;
 

@@ -96,6 +96,19 @@ fn gh_token() -> Option<String> {
     (out.status.success() && !token.is_empty()).then_some(token)
 }
 
+/// HTTP client on the OS TLS stack and trust store: no bundled crypto or root certs.
+pub fn agent() -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        .timeout_global(Some(Duration::from_secs(10)))
+        .build()
+        .into()
+}
+
 pub struct Client {
     token: String,
     agent: ureq::Agent,
@@ -108,17 +121,7 @@ impl Client {
             .or_else(|| std::env::var("GITHUB_TOKEN").ok())
             .filter(|t| !t.is_empty())
             .or_else(gh_token)?;
-        // OS TLS stack and trust store: no bundled crypto or root certs.
-        let tls = ureq::tls::TlsConfig::builder()
-            .provider(ureq::tls::TlsProvider::NativeTls)
-            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-            .build();
-        let agent = ureq::Agent::config_builder()
-            .tls_config(tls)
-            .timeout_global(Some(Duration::from_secs(10)))
-            .build()
-            .into();
-        Some(Self { token, agent })
+        Some(Self { token, agent: agent() })
     }
 
     fn auth(&self) -> String {

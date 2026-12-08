@@ -1,4 +1,6 @@
-use super::{Command, NowPlaying, SPOTIFY_WINDOW, app_name, parse_spotify_title, pick_session};
+use super::{Art, Command, NowPlaying, SPOTIFY_WINDOW, app_name, art_size, parse_spotify_title, pick_session};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
@@ -36,7 +38,57 @@ fn read(session: &Session) -> Option<NowPlaying> {
         app: app_name(&source),
         playing: playing(session),
         source,
+        art: None,
     })
+}
+
+/// Session cover decoded with the WinRT imaging API, scaled down to `ART_SIZE` at most.
+fn thumbnail(session: &Session, id: u64) -> Option<Arc<Art>> {
+    use windows::Graphics::Imaging::{
+        BitmapAlphaMode, BitmapDecoder, BitmapInterpolationMode, BitmapPixelFormat, BitmapTransform,
+        ColorManagementMode, ExifOrientationMode,
+    };
+    use windows::Storage::Streams::IRandomAccessStream;
+    use windows::core::Interface;
+    let props = session.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
+    let stream = props.Thumbnail().ok()?.OpenReadAsync().ok()?.join().ok()?;
+    let decoder = BitmapDecoder::CreateAsync(&stream.cast::<IRandomAccessStream>().ok()?)
+        .ok()?
+        .join()
+        .ok()?;
+    let (width, height) = art_size(decoder.PixelWidth().ok()?, decoder.PixelHeight().ok()?);
+    let transform = BitmapTransform::new().ok()?;
+    transform.SetScaledWidth(width).ok()?;
+    transform.SetScaledHeight(height).ok()?;
+    transform.SetInterpolationMode(BitmapInterpolationMode::Fant).ok()?;
+    let pixels = decoder
+        .GetPixelDataTransformedAsync(
+            BitmapPixelFormat::Rgba8,
+            BitmapAlphaMode::Straight,
+            &transform,
+            ExifOrientationMode::RespectExifOrientation,
+            ColorManagementMode::DoNotColorManage,
+        )
+        .ok()?
+        .join()
+        .ok()?
+        .DetachPixelData()
+        .ok()?;
+    let rgba = pixels.to_vec();
+    (rgba.len() == (width * height * 4) as usize).then(|| {
+        Arc::new(Art {
+            id,
+            width: width as usize,
+            height: height as usize,
+            rgba,
+        })
+    })
+}
+
+fn art_id(np: &NowPlaying) -> u64 {
+    let mut h = DefaultHasher::new();
+    (&np.source, &np.title, &np.artist).hash(&mut h);
+    h.finish()
 }
 
 /// Exe file name of the process owning `hwnd`, lowercase.
@@ -87,16 +139,28 @@ fn spotify_window() -> Option<(HWND, String)> {
 }
 
 pub fn sampler() -> impl FnMut() -> Option<NowPlaying> {
-    || {
+    // Last cover, so a track is decoded once and not on every sample.
+    let mut cached: Option<Arc<Art>> = None;
+    move || {
         let (list, current) = sessions().unwrap_or_default();
         let states: Vec<_> = list.iter().map(|s| (id(s), playing(s))).collect();
-        let session = pick_session(&states, current.as_deref()).and_then(|i| read(&list[i]));
+        let picked = pick_session(&states, current.as_deref());
+        let session = picked.and_then(|i| read(&list[i]).map(|np| (np, &list[i])));
         let spotify = spotify_window().and_then(|(_, title)| parse_spotify_title(&title));
-        match (session, spotify) {
-            (Some(s), _) if s.playing => Some(s),
-            (_, Some(sp)) if sp.playing => Some(sp),
-            (s, sp) => s.or(sp),
+        let (mut np, from) = match (session, spotify) {
+            (Some((s, from)), _) if s.playing => (s, Some(from)),
+            (_, Some(sp)) if sp.playing => (sp, None),
+            (Some((s, from)), _) => (s, Some(from)),
+            (None, sp) => (sp?, None),
+        };
+        if let Some(session) = from {
+            let id = art_id(&np);
+            if cached.as_ref().is_none_or(|a| a.id != id) {
+                cached = thumbnail(session, id);
+            }
+            np.art = cached.clone().filter(|a| a.id == id);
         }
+        Some(np)
     }
 }
 

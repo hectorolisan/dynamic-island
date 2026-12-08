@@ -2,6 +2,7 @@ use crate::config;
 use crate::i18n::t;
 use crate::poll::{self, Shared};
 use crate::theme::{self, Palette};
+use crate::widgets;
 use chrono::{DateTime, Datelike, Days, Local, NaiveDate, TimeZone, Utc};
 use eframe::egui::{self, RichText};
 use serde::{Deserialize, Serialize};
@@ -342,22 +343,33 @@ fn sampler() -> impl FnMut() -> Usage {
 
 pub struct Ai {
     data: Shared<Usage>,
+    claude_limits: Shared<Option<Limits>>,
 }
 
 impl Ai {
     pub fn new(ctx: &egui::Context) -> Self {
+        // Long period: in practice it only fetches when the tab opens.
+        let claude_limits = poll::spawn(ctx, Duration::from_secs(24 * 3600), false, || {
+            let agent = crate::github::agent();
+            move || crate::claude_api::fetch(&agent)
+        });
         Self {
             data: poll::spawn(ctx, Duration::from_secs(30), false, sampler),
+            claude_limits,
         }
     }
 
     /// Samples only while its tab is on screen.
     pub fn set_visible(&self, on: bool) {
         self.data.set_active(on);
+        self.claude_limits.set_active(on);
     }
 
     pub fn ui(&self, ui: &mut egui::Ui, p: &Palette) {
-        let usage = self.data.get();
+        let mut usage = self.data.get();
+        if let Some(l) = self.claude_limits.get().and_then(|l| l.current(Utc::now().timestamp())) {
+            usage.claude.limits = Some(l);
+        }
         let agents: Vec<_> = [(Agent::Claude, &usage.claude), (Agent::Codex, &usage.codex)]
             .into_iter()
             .filter(|(_, u)| u.found)
@@ -374,97 +386,78 @@ impl Ai {
     }
 }
 
-fn reset_label(w: &Window) -> String {
-    let span = match w.window_minutes {
-        Some(m) if m <= 300 => "5 h".to_owned(),
-        Some(m) if m >= 10_000 => t("Semana", "Week").to_owned(),
-        Some(m) => format!("{} h", m / 60),
-        None => t("Límite", "Limit").to_owned(),
-    };
-    let reset = w
-        .resets_at
-        .and_then(|t| Local.timestamp_opt(t, 0).single())
-        .map(|t| {
-            format!(
-                " · {} {}",
-                crate::i18n::t("reinicia", "resets"),
-                t.format("%d/%m %H:%M")
-            )
-        })
-        .unwrap_or_default();
-    format!("{span}: {:.0}%{reset}", w.used_percent)
+fn window_label(w: &Window) -> String {
+    let limit = t("Límite", "Limit");
+    match w.window_minutes {
+        Some(m) if m <= 300 => format!("{limit} 5 h"),
+        Some(m) if m >= 10_000 => t("Límite semanal", "Weekly limit").to_owned(),
+        Some(m) => format!("{limit} {} h", m / 60),
+        None => limit.to_owned(),
+    }
+}
+
+fn reset_text(w: &Window) -> Option<String> {
+    let at = Local.timestamp_opt(w.resets_at?, 0).single()?;
+    Some(format!("{} {}", t("reinicia", "resets"), at.format("%d/%m %H:%M")))
 }
 
 fn agent_card(ui: &mut egui::Ui, p: &Palette, agent: Agent, u: &AgentUsage) {
-    egui::Frame::new()
-        .fill(p.card)
-        .stroke(egui::Stroke::new(1.0, p.border))
-        .corner_radius(10)
-        .inner_margin(10)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(agent.label()).color(p.fg));
-                let (dot, state) = match (u.found, u.active) {
-                    (false, _) => (p.border, t("No instalado", "Not installed")),
-                    (true, true) => (p.brand, t("Activo", "Active")),
-                    (true, false) => (p.muted, t("Inactivo", "Idle")),
+    widgets::card(ui, p, 12, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(agent.label()).size(16.0).color(p.fg));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (color, state) = if u.active {
+                    (p.tint("green"), t("Activo", "Active"))
+                } else {
+                    (p.muted, t("Inactivo", "Idle"))
                 };
-                ui.label(RichText::new(format!("● {state}")).small().color(dot));
+                widgets::badge(ui, state, color);
             });
-            ui.label(
-                RichText::new(fmt_tokens(u.summary.today))
-                    .font(egui::FontId::new(26.0, theme::pixel()))
-                    .color(p.fg),
-            );
-            ui.label(
-                RichText::new(format!(
-                    "{} · {} {}",
-                    t("hoy", "today"),
-                    fmt_tokens(u.summary.week),
-                    t("esta semana", "this week")
-                ))
-                .small()
-                .color(p.muted),
-            );
-            bars(ui, p, &u.summary.days);
-            match &u.limits {
-                Some(l) => {
-                    for w in [&l.primary, &l.secondary].into_iter().flatten() {
-                        ui.label(RichText::new(reset_label(w)).font(theme::mono(10.0)).color(p.muted));
-                        ui.add(
-                            egui::ProgressBar::new((w.used_percent / 100.0) as f32)
-                                .desired_height(4.0)
-                                .fill(p.brand),
-                        );
-                    }
-                }
-                None if agent == Agent::Claude => {
-                    let hint = t(
-                        "Límites: añade la statusline (ver README)",
-                        "Limits: add the status line (see README)",
-                    );
-                    ui.label(RichText::new(hint).small().color(p.muted));
-                }
-                None => {}
-            }
         });
-}
-
-fn bars(ui: &mut egui::Ui, p: &Palette, days: &[u64; 7]) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 36.0), egui::Sense::hover());
-    let max = days.iter().copied().max().unwrap_or(0).max(1) as f32;
-    let w = rect.width() / 7.0;
-    for (i, &d) in days.iter().enumerate() {
-        let h = (d as f32 / max * rect.height()).max(2.0);
-        let x = rect.left() + i as f32 * w;
-        let bar = egui::Rect::from_min_max(
-            egui::pos2(x + 2.0, rect.bottom() - h),
-            egui::pos2(x + w - 2.0, rect.bottom()),
+        ui.add_space(2.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(t("Tokens hoy", "Tokens today")).small().color(p.muted));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let week = format!("{} {}", fmt_tokens(u.summary.week), t("esta semana", "this week"));
+                ui.label(RichText::new(week).small().color(p.muted));
+            });
+        });
+        ui.label(
+            RichText::new(fmt_tokens(u.summary.today))
+                .font(egui::FontId::new(32.0, theme::pixel()))
+                .color(if p.multi { p.fg } else { p.brand }),
         );
-        ui.painter()
-            .rect_filled(bar, 2, if i == 6 { p.brand } else { p.border });
-    }
+        match &u.limits {
+            Some(l) => {
+                for w in [&l.primary, &l.secondary].into_iter().flatten() {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(window_label(w)).small().color(p.muted));
+                        if let Some(reset) = reset_text(w) {
+                            ui.label(RichText::new(reset).font(theme::mono(9.0)).color(p.muted));
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(
+                                RichText::new(format!("{:.0}%", w.used_percent))
+                                    .small()
+                                    .strong()
+                                    .color(p.fg),
+                            );
+                        });
+                    });
+                    widgets::meter(ui, p, (w.used_percent / 100.0) as f32, p.brand);
+                }
+            }
+            None if agent == Agent::Claude => {
+                let hint = t(
+                    "Límites: inicia sesión en Claude Code (ver README)",
+                    "Limits: sign in to Claude Code (see README)",
+                );
+                ui.label(RichText::new(hint).small().color(p.muted));
+            }
+            None => {}
+        }
+    });
 }
 
 #[cfg(test)]
@@ -530,7 +523,13 @@ mod tests {
             window_minutes: Some(300),
             resets_at: None,
         };
-        assert_eq!(reset_label(&w), "5 h: 42%");
+        assert_eq!(window_label(&w), "Límite 5 h");
+        assert_eq!(reset_text(&w), None);
+        let week = Window {
+            window_minutes: Some(10_080),
+            ..w
+        };
+        assert_eq!(window_label(&week), "Límite semanal");
     }
 
     #[test]

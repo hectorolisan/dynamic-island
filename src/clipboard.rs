@@ -1,6 +1,7 @@
 use crate::i18n::t;
 use crate::poll::{self, Shared};
 use crate::theme::{self, Palette};
+use crate::widgets;
 use eframe::egui::{self, RichText};
 use std::collections::{HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -39,6 +40,16 @@ pub enum Kind {
     Text,
     Code,
     Image,
+}
+
+impl Kind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Text => t("Texto", "Text"),
+            Kind::Code => t("Código", "Code"),
+            Kind::Image => t("Imagen", "Image"),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -276,19 +287,20 @@ impl Clipboard {
             ui.label(RichText::new(t("Nada copiado todavía", "Nothing copied yet")).color(p.muted));
         }
         for entry in shown {
-            let clicked = egui::Frame::new()
-                .fill(p.card)
-                .stroke(egui::Stroke::new(1.0, p.border))
-                .corner_radius(8)
-                .inner_margin(8)
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
+            let clicked = widgets::card(ui, p, 10, |ui| {
+                let width = ui.available_width();
+                ui.set_width(width);
+                let right_top = ui.max_rect().right_top();
+                ui.horizontal(|ui| {
+                    ui.set_max_width(width - widgets::CHIP.x - 8.0);
                     self.preview(ui, p, entry);
-                })
-                .response
-                .interact(egui::Sense::click())
-                .on_hover_text("Clic para copiar")
-                .clicked();
+                });
+                widgets::chip(ui.painter(), p, right_top, entry.kind.label());
+            })
+            .response
+            .interact(egui::Sense::click())
+            .on_hover_text("Clic para copiar")
+            .clicked();
             if clicked {
                 self.copy(entry);
             }
@@ -380,6 +392,12 @@ mod tests {
             h.push(Content::Text(i.to_string()));
         }
         assert_eq!(h.list().len(), LIMIT);
+    }
+
+    #[test]
+    fn kinds_have_labels() {
+        assert_eq!(Kind::Code.label(), "Código");
+        assert_eq!(Kind::Image.label(), "Imagen");
     }
 
     #[test]
