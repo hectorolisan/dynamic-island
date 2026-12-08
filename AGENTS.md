@@ -47,6 +47,9 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
 - `src/clipboard.rs`: `arboard` polled every 1 s into `History` (newest first, deduped by hash, 30 entries).
   `looks_like_code` scores symbols/keywords/indentation to tag `Kind::Code`. Image textures are cached by entry id
   and pruned when entries leave the history. Clicking an entry writes it back with a UI-thread `arboard::Clipboard`.
+  Content tagged by password managers is skipped (`ExcludeClipboardContentFromMonitorProcessing` on Windows,
+  `org.nspasteboard.ConcealedType` on macOS; Linux can't see the hint through arboard). "Vaciar" clears the history but
+  remembers the last hash so the current clipboard is not re-added.
 - `src/media/`: `mod.rs` is platform-neutral (`NowPlaying`, `Command`, `app_name`, `parse_tabbed`, UI); each OS file
   exposes `sampler()` and `send(cmd, np)`. Windows uses GSMTC (`windows` crate, `.join()` blocks), Linux MPRIS over
   D-Bus, macOS `osascript` against Spotify/Music because MediaRemote is closed to third-party apps since 15.4

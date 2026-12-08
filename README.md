@@ -50,7 +50,7 @@ dynamic-island/
 │   ├── config.rs        # config.toml and data dir
 │   ├── ai.rs            # Claude Code / Codex token usage and limits from local logs
 │   ├── media/           # now playing: windows.rs (GSMTC), linux.rs (MPRIS), macos.rs (AppleScript)
-│   ├── clipboard.rs     # clipboard history and filters
+│   ├── clipboard.rs     # clipboard history, filters, password-manager skip
 │   ├── stats.rs         # CPU, memory, GPU, battery
 │   ├── poll.rs          # background sampler threads
 │   ├── theme.rs         # design tokens, fonts, light/dark
