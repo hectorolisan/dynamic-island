@@ -1,0 +1,8 @@
+# Copy to the config dir as config.toml:
+#   Windows: %APPDATA%\hectorolisan\dynamic-island\config\config.toml
+#   macOS:   ~/Library/Application Support/dev.hectorolisan.dynamic-island/config.toml
+#   Linux:   ~/.config/dynamic-island/config.toml
+
+# GitHub token for notifications and the contribution calendar (scopes: notifications, read:user).
+# Optional: falls back to GITHUB_TOKEN, then `gh auth token`.
+# github_token = "ghp_..."

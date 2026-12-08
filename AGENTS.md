@@ -20,6 +20,8 @@ notifications, clipboard and system stats. Visible text is in Spanish; code, doc
 On Windows build from PowerShell: Git Bash's `/usr/bin/link` shadows MSVC `link.exe`.
 
 CI: `.github/workflows/ci.yml` runs fmt, clippy and tests on Ubuntu, Windows and macOS on push to `main` and PRs.
+`.github/workflows/release.yml` creates a GitHub release for each `v*` tag and uploads the three release binaries
+(`gh release`, no third-party actions).
 Actions are pinned to commit SHAs with a version comment. No Dependabot: dependencies are updated by hand.
 
 ## Architecture
@@ -73,8 +75,13 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   release run (marker file in the data dir, never in debug builds); the "Inicio" checkbox in the expanded header
   toggles it afterwards. Tray (`tray-icon`; on Linux the `ksni` backend, StatusNotifierItem over D-Bus, keeps GTK out) sends `Action`s through a
   channel drained in `App::logic`, which runs even while the window is hidden.
+- `src/hotkeys.rs`: `global-hotkey` registers Ctrl+Alt+Space (pin expanded until pressed again or hovered),
+  Ctrl+Alt+V (clipboard tab) and Ctrl+Alt+P (pomodoro start/pause); events go through a channel drained in
+  `App::logic`. No hotkeys on Wayland (X11 only).
 - `system::flatten_window` (Windows) strips the DWM shadow, 1px border and rounded corners that winit forces on
-  undecorated windows; macOS uses `with_has_shadow(false)`.
+  undecorated windows; macOS uses `with_has_shadow(false)`. `system::no_activate` keeps clicks from stealing focus:
+  `WS_EX_NOACTIVATE` on Windows, `Accessory` activation policy (no Dock icon) on macOS; the viewport starts with
+  `with_active(false)`.
 - `src/credit.rs` centers itself using last frame's measured width and draws the Canary flag pixel heart (as a plain mesh: tiny feathered rects fade out), the "Desarrollado por hectorolisan" link and the "Código" button.
 - Keep it light: no async runtime, poll data sources from background threads only when needed and call
   `request_repaint_after` instead of continuous repaints.

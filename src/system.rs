@@ -76,6 +76,38 @@ pub fn flatten_window(cc: &eframe::CreationContext<'_>) {
 #[cfg(not(target_os = "windows"))]
 pub fn flatten_window(_cc: &eframe::CreationContext<'_>) {}
 
+/// Clicks on the island must not pull focus away from the app the user is typing in.
+#[cfg(target_os = "windows")]
+pub fn no_activate(cc: &eframe::CreationContext<'_>) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE,
+    };
+    let Ok(handle) = cc.window_handle() else { return };
+    let RawWindowHandle::Win32(h) = handle.as_raw() else {
+        return;
+    };
+    let hwnd = HWND(h.hwnd.get() as *mut _);
+    // SAFETY: valid HWND of our own window.
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
+    }
+}
+
+/// Accessory apps have no Dock icon and don't take over the menu bar.
+#[cfg(target_os = "macos")]
+pub fn no_activate(_cc: &eframe::CreationContext<'_>) {
+    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+    if let Some(mtm) = objc2::MainThreadMarker::new() {
+        NSApplication::sharedApplication(mtm).setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+pub fn no_activate(_cc: &eframe::CreationContext<'_>) {}
+
 /// White capsule on transparent background, `w`x`h` RGBA.
 pub fn pill_icon(w: u32, h: u32) -> Vec<u8> {
     let r = h as f32 * 0.3;
