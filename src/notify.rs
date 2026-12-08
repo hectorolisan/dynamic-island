@@ -220,19 +220,6 @@ pub fn run_hook(args: &[String]) -> i32 {
     0
 }
 
-pub fn claude_snippet(exe: &str) -> String {
-    let cmd = serde_json::to_string(&format!("\"{exe}\" hook claude")).unwrap_or_default();
-    let status = serde_json::to_string(&format!("\"{exe}\" hook statusline")).unwrap_or_default();
-    format!(
-        "\"statusLine\": {{ \"type\": \"command\", \"command\": {status} }},\n\"hooks\": {{\n  \"Stop\": [{{ \"hooks\": [{{ \"type\": \"command\", \"command\": {cmd} }}] }}],\n  \"Notification\": [{{ \"hooks\": [{{ \"type\": \"command\", \"command\": {cmd} }}] }}]\n}}"
-    )
-}
-
-pub fn codex_snippet(exe: &str) -> String {
-    let exe = serde_json::to_string(exe).unwrap_or_default();
-    format!("notify = [{exe}, \"hook\", \"codex\"]")
-}
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Feed {
     pub events: Vec<Event>,
@@ -274,7 +261,8 @@ pub struct Notifications {
     data: Shared<Feed>,
     seen: Option<DateTime<Utc>>,
     toast: Option<(Event, std::time::Instant)>,
-    show_setup: bool,
+    /// Events up to here are hidden ("Clear"); GitHub ones would come back on the next poll.
+    cleared: Option<DateTime<Utc>>,
 }
 
 impl Notifications {
@@ -283,7 +271,7 @@ impl Notifications {
             data: poll::spawn(ctx, Duration::from_secs(2), true, sampler),
             seen: None,
             toast: None,
-            show_setup: false,
+            cleared: None,
         }
     }
 
@@ -322,6 +310,7 @@ impl Notifications {
 
     pub fn ui(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let feed = self.data.get();
+        let events = visible(&feed.events, self.cleared);
         if let Some(a) = &feed.activity {
             heatmap(ui, p, &a.days);
             ui.label(
@@ -338,29 +327,34 @@ impl Notifications {
         ui.horizontal(|ui| {
             ui.label(RichText::new(t("Avisos", "Alerts")).color(p.fg));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button(t("Configurar agentes", "Set up agents")).clicked() {
-                    self.show_setup = !self.show_setup;
+                if !events.is_empty() && ui.small_button(t("Limpiar", "Clear")).clicked() {
+                    self.cleared = events.first().map(|e| e.ts);
+                    let _ = fs::write(events_path(), "");
                 }
             });
         });
-        if self.show_setup {
-            setup(ui, p);
-        }
-        if feed.events.is_empty() {
+        let events = visible(&feed.events, self.cleared);
+        if events.is_empty() {
             ui.label(RichText::new(t("Sin avisos", "No alerts")).color(p.muted));
         }
-        for e in &feed.events {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(icon(e.kind)).color(p.brand));
-                ui.label(RichText::new(&e.title).color(p.fg));
-                ui.add(egui::Label::new(RichText::new(&e.detail).small().color(p.muted)).truncate());
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let at = e.ts.with_timezone(&Local).format("%H:%M").to_string();
-                    ui.label(RichText::new(at).font(theme::mono(10.0)).color(p.muted));
+        for e in events {
+            // Time first from the right so long texts truncate before it instead of covering it.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let at = e.ts.with_timezone(&Local).format("%H:%M").to_string();
+                ui.label(RichText::new(at).font(theme::mono(10.0)).color(p.muted));
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(icon(e.kind)).color(p.brand));
+                    ui.add(egui::Label::new(RichText::new(&e.title).color(p.fg)).truncate());
+                    ui.add(egui::Label::new(RichText::new(&e.detail).small().color(p.muted)).truncate());
                 });
             });
         }
     }
+}
+
+/// Events newer than the last "Clear".
+fn visible(events: &[Event], cleared: Option<DateTime<Utc>>) -> Vec<&Event> {
+    events.iter().filter(|e| cleared.is_none_or(|c| e.ts > c)).collect()
 }
 
 fn icon(kind: Kind) -> &'static str {
@@ -368,25 +362,6 @@ fn icon(kind: Kind) -> &'static str {
         Kind::Done => "●",
         Kind::Waiting => "○",
         Kind::Info => "·",
-    }
-}
-
-fn setup(ui: &mut egui::Ui, p: &Palette) {
-    let exe = std::env::current_exe()
-        .map(|e| e.display().to_string())
-        .unwrap_or_default();
-    let blocks = [
-        ("Claude Code · ~/.claude/settings.json", claude_snippet(&exe)),
-        ("Codex · ~/.codex/config.toml", codex_snippet(&exe)),
-    ];
-    for (title, snippet) in blocks {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(title).small().color(p.muted));
-            if ui.small_button(t("Copiar", "Copy")).clicked() {
-                ui.ctx().copy_text(snippet.clone());
-            }
-        });
-        ui.label(RichText::new(&snippet).font(theme::mono(10.0)).color(p.fg));
     }
 }
 
@@ -468,13 +443,16 @@ mod tests {
     }
 
     #[test]
-    fn snippets_escape_paths() {
-        let s = claude_snippet(r"C:\Program Files\di.exe");
-        assert!(s.contains(r#"\"C:\\Program Files\\di.exe\" hook claude"#));
-        assert_eq!(
-            codex_snippet("/usr/bin/di"),
-            r#"notify = ["/usr/bin/di", "hook", "codex"]"#
-        );
+    fn clear_hides_older_events() {
+        let at = |s| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
+        let mut events = vec![from_codex(r#"{"type":"agent-turn-complete"}"#, at("2026-12-08T10:00:00Z")).unwrap()];
+        events.push(Event {
+            ts: at("2026-12-08T09:00:00Z"),
+            ..events[0].clone()
+        });
+        assert_eq!(visible(&events, None).len(), 2);
+        assert!(visible(&events, Some(at("2026-12-08T10:00:00Z"))).is_empty());
+        assert_eq!(visible(&events, Some(at("2026-12-08T09:30:00Z"))).len(), 1);
     }
 
     #[test]

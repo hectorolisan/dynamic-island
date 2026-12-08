@@ -26,8 +26,8 @@ registers it to start with the system. Each binary ships with a `.sha256` file t
 
 ## Agent notifications
 
-The island shows when Claude Code or Codex finishes or waits for you. Open **Avisos → Configurar agentes** to copy the
-snippets with the right binary path, or add them by hand:
+The island shows when Claude Code or Codex finishes or waits for you. Add the hooks by hand (**Clear** in the alerts
+list empties it):
 
 - **Claude Code** (`~/.claude/settings.json`): a `command` hook on `Stop` and `Notification` running
   `"<path>/dynamic-island" hook claude`.

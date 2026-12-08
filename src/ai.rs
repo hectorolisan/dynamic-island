@@ -441,8 +441,8 @@ fn agent_card(ui: &mut egui::Ui, p: &Palette, agent: Agent, u: &AgentUsage) {
                 }
                 None if agent == Agent::Claude => {
                     let hint = t(
-                        "Límites: activa la statusline en Avisos → Configurar agentes",
-                        "Limits: enable the status line in Alerts → Set up agents",
+                        "Límites: añade la statusline (ver README)",
+                        "Limits: add the status line (see README)",
                     );
                     ui.label(RichText::new(hint).small().color(p.muted));
                 }
