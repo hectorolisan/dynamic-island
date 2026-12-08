@@ -7,6 +7,7 @@ Lightweight dynamic island for the desktop (Windows, macOS and Linux): clock, po
 - **Geist** — Geist, Geist Mono and Geist Pixel fonts embedded in the binary
 - **sysinfo + starship-battery** — CPU, memory, GPU and battery
 - **arboard** — clipboard text and images
+- **global-hotkey** — Ctrl+Alt+Space pin, Ctrl+Alt+V clipboard, Ctrl+Alt+P pomodoro
 - **windows / mpris** — now playing via GSMTC (Windows) and MPRIS (Linux); Spotify and Music via AppleScript on macOS
 - **serde_json** — reads Claude Code and Codex session logs
 - **ureq** — GitHub API over the OS TLS stack
@@ -51,6 +52,7 @@ dynamic-island/
 │   ├── app.rs           # pill/expanded layout and tabs
 │   ├── clock.rs         # clock, Spanish date and pomodoro
 │   ├── notify.rs        # agent hook events, GitHub notifications, `hook` subcommand
+│   ├── hotkeys.rs       # global shortcuts
 │   ├── github.rs        # GitHub REST/GraphQL client (notifications, contributions)
 │   ├── system.rs        # tray icon (Windows/macOS) and start with the system
 │   ├── config.rs        # config.toml and data dir
