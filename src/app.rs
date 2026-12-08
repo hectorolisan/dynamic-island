@@ -77,6 +77,7 @@ impl IslandApp {
         theme::install(&cc.egui_ctx);
         theme::set_accent(theme::accent_index(&config::load_state().accent));
         system::flatten_window(cc);
+        system::no_activate(cc);
         system::init_autostart();
         Self {
             expanded: false,

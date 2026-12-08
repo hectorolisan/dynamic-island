@@ -30,7 +30,8 @@ fn main() -> eframe::Result {
             .with_resizable(false)
             .with_always_on_top()
             .with_taskbar(false)
-            .with_has_shadow(false),
+            .with_has_shadow(false)
+            .with_active(false),
         ..Default::default()
     };
     eframe::run_native(
