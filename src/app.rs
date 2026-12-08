@@ -19,6 +19,13 @@ const EXPANDED: Vec2 = vec2(560.0, 250.0);
 /// Grace period before collapsing once the pointer leaves.
 const CLOSE_DELAY: Duration = Duration::from_millis(350);
 const TOP_MARGIN: f32 = 8.0;
+/// Seconds for the expand/collapse animation.
+const ANIMATION: f32 = 0.22;
+
+/// Window size at animation progress `t` (0 collapsed, 1 expanded), whole pixels.
+pub fn size_at(t: f32) -> Vec2 {
+    (COLLAPSED + (EXPANDED - COLLAPSED) * t.clamp(0.0, 1.0)).round()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -134,12 +141,7 @@ impl IslandApp {
         }
     }
 
-    fn size(&self) -> Vec2 {
-        if self.expanded { EXPANDED } else { COLLAPSED }
-    }
-
-    fn place_window(&mut self, ctx: &egui::Context) {
-        let size = self.size();
+    fn place_window(&mut self, ctx: &egui::Context, size: Vec2) {
         if self.placed_for == Some(size) {
             return;
         }
@@ -386,7 +388,13 @@ impl eframe::App for IslandApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.hover(&ctx);
-        self.place_window(&ctx);
+        let t = ctx.animate_bool_with_time_and_easing(
+            ui.scope_id().with("expand"),
+            self.expanded,
+            ANIMATION,
+            egui::emath::easing::cubic_out,
+        );
+        self.place_window(&ctx, size_at(t));
         self.clock.update(&ctx);
         self.notifications.update(&ctx);
         if !shown_tabs(&self.state.hidden).contains(&self.tab) {
@@ -399,11 +407,14 @@ impl eframe::App for IslandApp {
         self.ai.set_visible(showing(Tab::Ai));
         self.media.set_visible(showing(Tab::Media));
         let p = theme::palette(ctx.theme());
-        let (radius, margin) = if self.expanded {
-            (18, egui::Margin::symmetric(14, 10))
+        // Collapsed content fades out over the first half, expanded content fades in over the second.
+        let open = t > 0.5;
+        let margin = if open {
+            egui::Margin::symmetric(14, 10)
         } else {
-            (16, egui::Margin::symmetric(12, 0))
+            egui::Margin::symmetric(12, 0)
         };
+        let radius = (16.0 + 2.0 * t).round() as u8;
         egui::Frame::new()
             .fill(p.bg)
             .stroke(egui::Stroke::new(1.0, p.border))
@@ -411,7 +422,8 @@ impl eframe::App for IslandApp {
             .inner_margin(margin)
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
-                if self.expanded {
+                ui.multiply_opacity(((t - 0.5).abs() * 2.0).clamp(0.0, 1.0));
+                if open {
                     self.expanded_view(ui, &p);
                 } else {
                     self.collapsed(ui, &p);
@@ -423,6 +435,15 @@ impl eframe::App for IslandApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn animation_sizes_span_both_states() {
+        assert_eq!(size_at(0.0), COLLAPSED);
+        assert_eq!(size_at(1.0), EXPANDED);
+        assert_eq!(size_at(2.0), EXPANDED);
+        let mid = size_at(0.5);
+        assert!(mid.x > COLLAPSED.x && mid.x < EXPANDED.x && mid.y == mid.y.round());
+    }
 
     #[test]
     fn places_on_monitor() {
