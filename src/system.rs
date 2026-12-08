@@ -77,7 +77,6 @@ pub fn flatten_window(cc: &eframe::CreationContext<'_>) {
 pub fn flatten_window(_cc: &eframe::CreationContext<'_>) {}
 
 /// White capsule on transparent background, `w`x`h` RGBA.
-#[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
 pub fn pill_icon(w: u32, h: u32) -> Vec<u8> {
     let r = h as f32 * 0.3;
     let (cy, left, right) = (h as f32 / 2.0, r + 1.0, w as f32 - r - 1.0);
@@ -95,19 +94,16 @@ pub fn pill_icon(w: u32, h: u32) -> Vec<u8> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
 pub enum Action {
     Toggle,
     Quit,
 }
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
 pub struct Tray {
     _icon: tray_icon::TrayIcon,
     rx: Receiver<Action>,
 }
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
 impl Tray {
     pub fn new(ctx: &egui::Context) -> Option<Self> {
         use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -139,23 +135,6 @@ impl Tray {
 
     pub fn actions(&self) -> Vec<Action> {
         self.rx.try_iter().collect()
-    }
-}
-
-/// No tray on Linux: it would pull GTK into an otherwise GTK-free binary.
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
-pub struct Tray {
-    _rx: Receiver<Action>,
-}
-
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
-impl Tray {
-    pub fn new(_ctx: &egui::Context) -> Option<Self> {
-        None
-    }
-
-    pub fn actions(&self) -> Vec<Action> {
-        Vec::new()
     }
 }
 
