@@ -19,6 +19,7 @@ pub enum Source {
     Claude,
     Codex,
     GitHub,
+    Other,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,6 +158,34 @@ pub fn read_events(text: &str) -> Vec<Event> {
 }
 
 /// `dynamic-island hook claude` (JSON on stdin) or `dynamic-island hook codex '<json>'`.
+/// `hook notify --title T [--body B] [--kind done|waiting|info]`, for any script or tool.
+pub fn from_args(args: &[String], now: DateTime<Utc>) -> Option<Event> {
+    let (mut title, mut body, mut kind) = (None, String::new(), Kind::Info);
+    let mut it = args.iter();
+    while let Some(flag) = it.next() {
+        let value = it.next()?;
+        match flag.as_str() {
+            "--title" => title = Some(value.clone()),
+            "--body" => body = value.clone(),
+            "--kind" => {
+                kind = match value.as_str() {
+                    "done" => Kind::Done,
+                    "waiting" => Kind::Waiting,
+                    _ => Kind::Info,
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(Event {
+        ts: now,
+        source: Source::Other,
+        kind,
+        title: short(&title.filter(|t| !t.trim().is_empty())?, 60),
+        detail: short(&body, 120),
+    })
+}
+
 pub fn run_hook(args: &[String]) -> i32 {
     let now = Utc::now();
     let event = match args.first().map(String::as_str) {
@@ -166,6 +195,7 @@ pub fn run_hook(args: &[String]) -> i32 {
             from_claude(&input, now)
         }
         Some("codex") => args.get(1).and_then(|j| from_codex(j, now)),
+        Some("notify") => from_args(&args[1..], now),
         Some("statusline") => {
             let mut input = String::new();
             let _ = std::io::stdin().read_to_string(&mut input);
@@ -438,5 +468,26 @@ mod tests {
     fn shortens_long_text() {
         assert_eq!(short("abcdef", 3), "abc…");
         assert_eq!(short("ab\ncd", 3), "ab");
+    }
+
+    #[test]
+    fn generic_hook_parses_flags() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let now = Utc::now();
+        let e = from_args(
+            &args(&[
+                "--title", "Build", "--body", "ok
+more", "--kind", "done",
+            ]),
+            now,
+        )
+        .unwrap();
+        assert_eq!(
+            (e.source, e.kind, e.title.as_str(), e.detail.as_str()),
+            (Source::Other, Kind::Done, "Build", "ok")
+        );
+        assert_eq!(from_args(&args(&["--body", "x"]), now), None);
+        assert_eq!(from_args(&args(&["--title"]), now), None);
+        assert_eq!(from_args(&args(&["--title", "a"]), now).unwrap().kind, Kind::Info);
     }
 }

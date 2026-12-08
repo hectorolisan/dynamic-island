@@ -27,6 +27,8 @@ snippets with the right binary path, or add them by hand:
   only exposes the 5 h / 7 d limits to status line commands (Pro/Max subscribers); the island stores them and prints a
   short `model · 5h · 7d` line back.
 - **Codex** (`~/.codex/config.toml`): `notify = ["<path>/dynamic-island", "hook", "codex"]`.
+- **Anything else** (scripts, CI, other agents):
+  `dynamic-island hook notify --title "Build" --body "Finished in 2m" --kind done` (`done`, `waiting` or `info`).
 
 ## GitHub
 
