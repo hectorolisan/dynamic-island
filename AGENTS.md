@@ -58,8 +58,8 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   Content tagged by password managers is skipped (`ExcludeClipboardContentFromMonitorProcessing` on Windows,
   `org.nspasteboard.ConcealedType` on macOS; Linux can't see the hint through arboard). "Vaciar" clears the history but
   remembers the last hash so the current clipboard is not re-added.
-- `src/media/`: `mod.rs` is platform-neutral (`NowPlaying`, `Command`, `app_name`, `parse_tabbed`, UI); each OS file
-  exposes `sampler()` and `send(cmd, np)`. Windows uses GSMTC (`windows` crate, `.join()` blocks), Linux MPRIS over
+- `src/media/`: `mod.rs` is platform-neutral (`NowPlaying`, `Command`, `app_name`, `parse_tabbed`, UI with hand-painted transport icons); each OS file
+  exposes `sampler()` and `send(cmd, np)`. Windows uses GSMTC (`windows` crate, `.join()` blocks), picking a playing session from `GetSessions` (`pick_session`), with a Spotify fallback that reads its window title and sends `WM_APPCOMMAND` (Spotify only joins GSMTC with its media-key overlay on), Linux MPRIS over
   D-Bus, macOS `osascript` against Spotify/Music because MediaRemote is closed to third-party apps since 15.4
   (browser media is not visible there). Commands run on a short-lived thread.
 - `src/ai.rs`: scans `~/.claude/projects/**/*.jsonl` (`CLAUDE_CONFIG_DIR`) and `~/.codex/sessions/**/*.jsonl`

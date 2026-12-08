@@ -24,6 +24,8 @@ pub struct NowPlaying {
     pub artist: String,
     pub app: String,
     pub playing: bool,
+    /// Player id (Windows AUMID) so commands reach the same session that is shown.
+    pub source: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +55,39 @@ pub fn app_name(id: &str) -> String {
     base.trim_end_matches(".exe").to_owned()
 }
 
+/// Index of the session to show: a playing one (the OS's current first), else the current one, else the first.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn pick_session(sessions: &[(String, bool)], current: Option<&str>) -> Option<usize> {
+    let is_current = |id: &String| current == Some(id.as_str());
+    sessions
+        .iter()
+        .position(|(id, playing)| *playing && is_current(id))
+        .or_else(|| sessions.iter().position(|(_, playing)| *playing))
+        .or_else(|| sessions.iter().position(|(id, _)| is_current(id)))
+        .or((!sessions.is_empty()).then_some(0))
+}
+
+/// `source` of players read from the Spotify window instead of the OS media session.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub const SPOTIFY_WINDOW: &str = "spotify-window";
+
+/// Spotify's window title: `Artist - Song` while playing, `Spotify Premium` / `Spotify Free` / `Spotify` when paused.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn parse_spotify_title(title: &str) -> Option<NowPlaying> {
+    let np = |title: &str, artist: &str, playing| NowPlaying {
+        title: title.to_owned(),
+        artist: artist.to_owned(),
+        app: "Spotify".to_owned(),
+        playing,
+        source: SPOTIFY_WINDOW.to_owned(),
+    };
+    match title.split_once(" - ") {
+        Some((artist, song)) => Some(np(song, artist, true)),
+        None if title.starts_with("Spotify") => Some(np(t("En pausa", "Paused"), "", false)),
+        None => None,
+    }
+}
+
 /// Parses tab-separated `title, artist, state, app` from the macOS AppleScript bridge.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn parse_tabbed(s: &str) -> Option<NowPlaying> {
@@ -63,6 +98,7 @@ pub fn parse_tabbed(s: &str) -> Option<NowPlaying> {
         artist: artist.to_owned(),
         app: app.to_owned(),
         playing: state == "playing",
+        source: String::new(),
     })
 }
 
@@ -113,16 +149,16 @@ impl Media {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             let toggle = if np.playing {
-                t("⏸ Pausa", "⏸ Pause")
+                (Icon::Pause, t("Pausa", "Pause"))
             } else {
-                t("▶ Reproducir", "▶ Play")
+                (Icon::Play, t("Reproducir", "Play"))
             };
-            for (label, cmd) in [
-                ("⏮", Command::Previous),
+            for ((icon, hint), cmd) in [
+                ((Icon::Previous, t("Anterior", "Previous")), Command::Previous),
                 (toggle, Command::Toggle),
-                ("⏭", Command::Next),
+                ((Icon::Next, t("Siguiente", "Next")), Command::Next),
             ] {
-                if ui.button(label).clicked() {
+                if icon_button(ui, p, icon).on_hover_text(hint).clicked() {
                     send(cmd, np.clone());
                 }
             }
@@ -130,9 +166,76 @@ impl Media {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Icon {
+    Previous,
+    Play,
+    Pause,
+    Next,
+}
+
+/// Transport icons painted by hand: the embedded fonts have no media glyphs.
+fn icon_button(ui: &mut egui::Ui, p: &Palette, icon: Icon) -> egui::Response {
+    let response = ui.add(egui::Button::new("").min_size(egui::vec2(36.0, 26.0)));
+    let (c, painter) = (response.rect.center(), ui.painter());
+    let color = if response.hovered() { p.fg } else { p.muted };
+    let tri = |dir: f32, x: f32| {
+        let pts = vec![
+            egui::pos2(x - 4.0 * dir, c.y - 5.0),
+            egui::pos2(x + 4.0 * dir, c.y),
+            egui::pos2(x - 4.0 * dir, c.y + 5.0),
+        ];
+        egui::Shape::convex_polygon(pts, color, egui::Stroke::NONE)
+    };
+    let bar = |x: f32| egui::Rect::from_center_size(egui::pos2(x, c.y), egui::vec2(2.0, 10.0));
+    match icon {
+        Icon::Play => {
+            painter.add(tri(1.0, c.x + 1.0));
+        }
+        Icon::Pause => {
+            painter.rect_filled(bar(c.x - 3.0), 1.0, color);
+            painter.rect_filled(bar(c.x + 3.0), 1.0, color);
+        }
+        Icon::Previous => {
+            painter.add(tri(-1.0, c.x + 1.5));
+            painter.rect_filled(bar(c.x - 4.5), 1.0, color);
+        }
+        Icon::Next => {
+            painter.add(tri(1.0, c.x - 1.5));
+            painter.rect_filled(bar(c.x + 4.5), 1.0, color);
+        }
+    }
+    response
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_spotify_window_title() {
+        let np = parse_spotify_title("Rosalía - DESPECHÁ").unwrap();
+        assert_eq!(
+            (np.artist.as_str(), np.title.as_str(), np.playing),
+            ("Rosalía", "DESPECHÁ", true)
+        );
+        assert!(!parse_spotify_title("Spotify Premium").unwrap().playing);
+        assert_eq!(parse_spotify_title(""), None);
+        assert_eq!(parse_spotify_title("GDI+ Window"), None);
+    }
+
+    #[test]
+    fn prefers_the_playing_session() {
+        let s = |id: &str, playing| (id.to_owned(), playing);
+        let sessions = [s("brave", false), s("spotify", true)];
+        assert_eq!(pick_session(&sessions, Some("brave")), Some(1));
+        let both = [s("brave", true), s("spotify", true)];
+        assert_eq!(pick_session(&both, Some("spotify")), Some(1));
+        let paused = [s("brave", false), s("spotify", false)];
+        assert_eq!(pick_session(&paused, Some("spotify")), Some(1));
+        assert_eq!(pick_session(&paused, None), Some(0));
+        assert_eq!(pick_session(&[], None), None);
+    }
 
     #[test]
     fn friendly_app_names() {

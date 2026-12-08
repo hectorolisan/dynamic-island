@@ -11,6 +11,7 @@ pub fn sampler() -> impl FnMut() -> Option<NowPlaying> {
             artist: meta.artists().map(|a| a.join(", ")).unwrap_or_default(),
             app: app_name(player.identity()),
             playing: player.get_playback_status().ok() == Some(PlaybackStatus::Playing),
+            source: String::new(),
         })
     }
 }
