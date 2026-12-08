@@ -10,6 +10,7 @@ Lightweight dynamic island for the desktop (Windows, macOS and Linux): clock, po
 - **windows / mpris** — now playing via GSMTC (Windows) and MPRIS (Linux); Spotify and Music via AppleScript on macOS
 - **serde_json** — reads Claude Code and Codex session logs
 - **ureq** — GitHub API over the OS TLS stack
+- **tray-icon + auto-launch** — tray menu (Windows/macOS) and start with the system
 - **Clippy + rustfmt** — linting and formatting
 - **cargo test** — unit tests of the logic
 
@@ -42,6 +43,7 @@ dynamic-island/
 │   ├── clock.rs         # clock, Spanish date and pomodoro
 │   ├── notify.rs        # agent hook events, GitHub notifications, `hook` subcommand
 │   ├── github.rs        # GitHub REST/GraphQL client (notifications, contributions)
+│   ├── system.rs        # tray icon (Windows/macOS) and start with the system
 │   ├── config.rs        # config.toml and data dir
 │   ├── ai.rs            # Claude Code / Codex token usage and limits from local logs
 │   ├── media/           # now playing: windows.rs (GSMTC), linux.rs (MPRIS), macos.rs (AppleScript)
@@ -64,7 +66,7 @@ dynamic-island/
 | `cargo clippy --all-targets -- -D warnings` | Lint |
 | `cargo test` | Run unit tests |
 
-> On Linux install `libxkbcommon-dev libwayland-dev libgl1-mesa-dev libdbus-1-dev libgtk-3-dev libxdo-dev` first. On Windows the MSVC Build Tools are required.
+> On Linux install `libxkbcommon-dev libwayland-dev libgl1-mesa-dev libdbus-1-dev libssl-dev` first. On Windows the MSVC Build Tools are required.
 
 ---
 

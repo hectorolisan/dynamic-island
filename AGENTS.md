@@ -57,6 +57,10 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   `GITHUB_TOKEN` → `gh auth token` (spawned with `CREATE_NO_WINDOW` on Windows). Polled every 120 s:
   `/notifications` and the GraphQL contribution calendar.
 - `src/config.rs`: `directories::ProjectDirs` (`dev.hectorolisan.dynamic-island`) for `config.toml` and data.
+- `src/system.rs`: `auto-launch` registers the binary at login. `init_autostart` enables it once on the first
+  release run (marker file in the data dir, never in debug builds); the "Inicio" checkbox in the expanded header
+  toggles it afterwards. Tray (`tray-icon`, Windows/macOS only to keep GTK out of Linux) sends `Action`s through a
+  channel drained in `App::logic`, which runs even while the window is hidden.
 - `src/credit.rs` draws the Canary flag pixel heart (as a plain mesh: tiny feathered rects fade out), the "Desarrollado por hectorolisan" link and the "Código" button.
 - Keep it light: no async runtime, poll data sources from background threads only when needed and call
   `request_repaint_after` instead of continuous repaints.

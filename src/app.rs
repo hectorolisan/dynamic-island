@@ -1,5 +1,13 @@
 use crate::{
-    ai::Ai, clipboard::Clipboard, clock::Clock, credit, media::Media, notify::Notifications, stats::Stats, theme,
+    ai::Ai,
+    clipboard::Clipboard,
+    clock::Clock,
+    credit,
+    media::Media,
+    notify::Notifications,
+    stats::Stats,
+    system::{self, Action, Tray},
+    theme,
 };
 use eframe::egui::{self, Align, Layout, RichText, Vec2, ViewportCommand, pos2, vec2};
 
@@ -54,11 +62,15 @@ pub struct IslandApp {
     media: Media,
     ai: Ai,
     notifications: Notifications,
+    tray: Option<Tray>,
+    visible: bool,
+    autostart: bool,
 }
 
 impl IslandApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::install(&cc.egui_ctx);
+        system::init_autostart();
         Self {
             expanded: false,
             tab: Tab::Clock,
@@ -69,6 +81,9 @@ impl IslandApp {
             media: Media::new(&cc.egui_ctx),
             ai: Ai::new(&cc.egui_ctx),
             notifications: Notifications::new(&cc.egui_ctx),
+            tray: Tray::new(&cc.egui_ctx),
+            visible: true,
+            autostart: system::autostart_enabled(),
         }
     }
 
@@ -112,6 +127,10 @@ impl IslandApp {
                 if ui.small_button("▲").on_hover_text("Contraer").clicked() {
                     self.expanded = false;
                 }
+                let start = ui.checkbox(&mut self.autostart, RichText::new("Inicio").small().color(p.muted));
+                if start.on_hover_text("Abrir al iniciar el sistema").changed() {
+                    system::set_autostart(self.autostart);
+                }
             });
         });
         ui.separator();
@@ -132,6 +151,19 @@ impl IslandApp {
 }
 
 impl eframe::App for IslandApp {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let actions = self.tray.as_ref().map(Tray::actions).unwrap_or_default();
+        for action in actions {
+            match action {
+                Action::Toggle => {
+                    self.visible = !self.visible;
+                    ctx.send_viewport_cmd(ViewportCommand::Visible(self.visible));
+                }
+                Action::Quit => ctx.send_viewport_cmd(ViewportCommand::Close),
+            }
+        }
+    }
+
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         [0.0; 4]
     }
