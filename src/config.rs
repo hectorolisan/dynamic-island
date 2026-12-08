@@ -39,6 +39,12 @@ pub struct State {
     pub accent: String,
     /// `es`, `en` or empty to follow the OS.
     pub lang: String,
+    /// `light`, `dark` or empty to follow the OS.
+    pub theme: String,
+    /// `left`, `right` or empty for top center.
+    pub position: String,
+    /// Tab keys (`Tab::key`) left out of the island.
+    pub hidden: Vec<String>,
 }
 
 pub fn parse_state(text: &str) -> State {
@@ -73,6 +79,9 @@ mod tests {
         let state = State {
             accent: "teal".into(),
             lang: "en".into(),
+            theme: "dark".into(),
+            position: "left".into(),
+            hidden: vec!["media".into()],
         };
         assert_eq!(parse_state(&toml::to_string(&state).unwrap()), state);
         assert_eq!(parse_state("garbage ="), State::default());

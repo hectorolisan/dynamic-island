@@ -87,6 +87,16 @@ pub fn palette(theme: Theme) -> Palette {
     }
 }
 
+pub const THEMES: [&str; 3] = ["", "light", "dark"];
+
+pub fn preference(choice: &str) -> ThemePreference {
+    match choice {
+        "light" => ThemePreference::Light,
+        "dark" => ThemePreference::Dark,
+        _ => ThemePreference::System,
+    }
+}
+
 pub fn pixel() -> FontFamily {
     FontFamily::Name("pixel".into())
 }
@@ -182,5 +192,12 @@ mod tests {
         assert_eq!(accent_index("nope"), 0);
         assert_eq!(accent_color(8, Theme::Dark), rgb(0x00, 0xd5, 0xbe));
         assert_eq!(accent_color(99, Theme::Light), ACCENTS[17].1);
+    }
+
+    #[test]
+    fn theme_choice_maps_to_preference() {
+        assert_eq!(preference("dark"), ThemePreference::Dark);
+        assert_eq!(preference("light"), ThemePreference::Light);
+        assert_eq!(preference(""), ThemePreference::System);
     }
 }

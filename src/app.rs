@@ -40,6 +40,18 @@ impl Tab {
         Tab::Stats,
     ];
 
+    /// Stable id stored in `State::hidden`.
+    pub fn key(self) -> &'static str {
+        match self {
+            Tab::Clock => "clock",
+            Tab::Media => "media",
+            Tab::Ai => "ai",
+            Tab::Notifications => "notifications",
+            Tab::Clipboard => "clipboard",
+            Tab::Stats => "stats",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Tab::Clock => t("Reloj", "Clock"),
@@ -52,9 +64,24 @@ impl Tab {
     }
 }
 
-/// Top-center position for a window of `size` on a monitor of `monitor` width.
-pub fn top_center(monitor: Vec2, size: Vec2) -> egui::Pos2 {
-    pos2(((monitor.x - size.x) / 2.0).max(0.0), TOP_MARGIN)
+pub const POSITIONS: [&str; 3] = ["left", "", "right"];
+
+/// Top position (`left`, `right`, else center) for a window of `size` on a monitor of `monitor` width.
+pub fn place(monitor: Vec2, size: Vec2, position: &str) -> egui::Pos2 {
+    let x = match position {
+        "left" => TOP_MARGIN * 2.0,
+        "right" => monitor.x - size.x - TOP_MARGIN * 2.0,
+        _ => (monitor.x - size.x) / 2.0,
+    };
+    pos2(x.max(0.0), TOP_MARGIN)
+}
+
+/// Visible tabs; the clock is always kept.
+pub fn shown_tabs(hidden: &[String]) -> Vec<Tab> {
+    Tab::ALL
+        .into_iter()
+        .filter(|t| *t == Tab::Clock || !hidden.iter().any(|h| h == t.key()))
+        .collect()
 }
 
 pub struct IslandApp {
@@ -64,6 +91,7 @@ pub struct IslandApp {
     last_hover: Instant,
     tab: Tab,
     placed_for: Option<Vec2>,
+    state: config::State,
     clock: Clock,
     stats: Stats,
     clipboard: Clipboard,
@@ -79,7 +107,9 @@ pub struct IslandApp {
 impl IslandApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::install(&cc.egui_ctx);
-        theme::set_accent(theme::accent_index(&config::load_state().accent));
+        let state = config::load_state();
+        theme::set_accent(theme::accent_index(&state.accent));
+        cc.egui_ctx.set_theme(theme::preference(&state.theme));
         system::flatten_window(cc);
         system::no_activate(cc);
         system::init_autostart();
@@ -90,6 +120,7 @@ impl IslandApp {
             last_hover: Instant::now(),
             tab: Tab::Clock,
             placed_for: None,
+            state,
             clock: Clock::default(),
             stats: Stats::new(&cc.egui_ctx),
             clipboard: Clipboard::new(&cc.egui_ctx),
@@ -116,7 +147,11 @@ impl IslandApp {
             return;
         };
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
-        ctx.send_viewport_cmd(ViewportCommand::OuterPosition(top_center(monitor, size)));
+        ctx.send_viewport_cmd(ViewportCommand::OuterPosition(place(
+            monitor,
+            size,
+            &self.state.position,
+        )));
         self.placed_for = Some(size);
     }
 
@@ -147,7 +182,7 @@ impl IslandApp {
 
     fn expanded_view(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
         ui.horizontal(|ui| {
-            for tab in Tab::ALL {
+            for tab in shown_tabs(&self.state.hidden) {
                 let active = !self.settings && self.tab == tab;
                 let text = RichText::new(tab.label()).color(if active { p.brand } else { p.muted });
                 if ui.selectable_label(active, text).clicked() {
@@ -215,25 +250,40 @@ impl IslandApp {
                 {
                     theme::set_accent(i);
                     theme::apply_style(ui.ctx());
-                    config::save_state(&config::State {
-                        accent: (*name).to_owned(),
-                        ..config::load_state()
-                    });
+                    self.state.accent = (*name).to_owned();
+                    config::save_state(&self.state);
                 }
             }
         });
-        ui.add_space(10.0);
-        ui.label(RichText::new(t("Idioma", "Language")).color(p.fg));
-        ui.horizontal(|ui| {
-            let current = config::load_state();
-            for (code, name) in i18n::CHOICES {
-                if ui.selectable_label(current.lang == code, name).clicked() {
-                    i18n::set(i18n::resolve(code));
-                    config::save_state(&config::State {
-                        lang: code.to_owned(),
-                        ..current
-                    });
-                    break;
+        ui.add_space(6.0);
+        let themes = theme::THEMES.map(|c| (c, theme_label(c)));
+        if let Some(c) = choice(ui, p, t("Tema", "Theme"), &themes, &self.state.theme) {
+            ui.ctx().set_theme(theme::preference(c));
+            self.state.theme = c.to_owned();
+            config::save_state(&self.state);
+        }
+        let positions = POSITIONS.map(|c| (c, position_label(c)));
+        if let Some(c) = choice(ui, p, t("Posición", "Position"), &positions, &self.state.position) {
+            self.state.position = c.to_owned();
+            self.placed_for = None;
+            config::save_state(&self.state);
+        }
+        if let Some(c) = choice(ui, p, t("Idioma", "Language"), &i18n::CHOICES, &self.state.lang) {
+            i18n::set(i18n::resolve(c));
+            self.state.lang = c.to_owned();
+            config::save_state(&self.state);
+        }
+        ui.add_space(6.0);
+        ui.label(RichText::new(t("Pestañas", "Tabs")).color(p.fg));
+        ui.horizontal_wrapped(|ui| {
+            for tab in Tab::ALL.into_iter().skip(1) {
+                let mut on = !self.state.hidden.iter().any(|h| h == tab.key());
+                if ui.checkbox(&mut on, tab.label()).changed() {
+                    self.state.hidden.retain(|h| h != tab.key());
+                    if !on {
+                        self.state.hidden.push(tab.key().to_owned());
+                    }
+                    config::save_state(&self.state);
                 }
             }
         });
@@ -262,6 +312,42 @@ fn gear(ui: &mut egui::Ui, p: &theme::Palette, active: bool) -> egui::Response {
     }
     painter.circle_stroke(c, 4.6, egui::Stroke::new(2.2, color));
     response
+}
+
+fn theme_label(choice: &str) -> &'static str {
+    match choice {
+        "light" => t("Claro", "Light"),
+        "dark" => t("Oscuro", "Dark"),
+        _ => t("Sistema", "System"),
+    }
+}
+
+fn position_label(choice: &str) -> &'static str {
+    match choice {
+        "left" => t("Izquierda", "Left"),
+        "right" => t("Derecha", "Right"),
+        _ => t("Centro", "Center"),
+    }
+}
+
+/// Label plus one selectable option per choice; returns the clicked one.
+fn choice<'a>(
+    ui: &mut egui::Ui,
+    p: &theme::Palette,
+    label: &str,
+    options: &[(&'a str, &str)],
+    current: &str,
+) -> Option<&'a str> {
+    let mut picked = None;
+    ui.horizontal(|ui| {
+        ui.add_sized([72.0, 18.0], egui::Label::new(RichText::new(label).color(p.fg)));
+        for (code, name) in options {
+            if ui.selectable_label(current == *code, *name).clicked() {
+                picked = Some(*code);
+            }
+        }
+    });
+    picked
 }
 
 fn swatch(ui: &mut egui::Ui, p: &theme::Palette, color: egui::Color32, selected: bool) -> egui::Response {
@@ -303,6 +389,11 @@ impl eframe::App for IslandApp {
         self.place_window(&ctx);
         self.clock.update(&ctx);
         self.notifications.update(&ctx);
+        if !shown_tabs(&self.state.hidden).contains(&self.tab) {
+            self.tab = Tab::Clock;
+        }
+        self.clipboard
+            .set_visible(!self.state.hidden.iter().any(|h| h == Tab::Clipboard.key()));
         let showing = |tab| self.expanded && !self.settings && self.tab == tab;
         self.stats.set_visible(showing(Tab::Stats));
         self.ai.set_visible(showing(Tab::Ai));
@@ -334,14 +425,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn centers_on_monitor() {
-        let pos = top_center(vec2(1920.0, 1080.0), COLLAPSED);
-        assert_eq!(pos, pos2(885.0, TOP_MARGIN));
+    fn places_on_monitor() {
+        let monitor = vec2(1920.0, 1080.0);
+        assert_eq!(place(monitor, COLLAPSED, ""), pos2(885.0, TOP_MARGIN));
+        assert_eq!(place(monitor, COLLAPSED, "left").x, TOP_MARGIN * 2.0);
+        assert_eq!(place(monitor, COLLAPSED, "right").x, 1920.0 - 150.0 - TOP_MARGIN * 2.0);
     }
 
     #[test]
     fn never_negative() {
-        assert_eq!(top_center(vec2(100.0, 100.0), EXPANDED).x, 0.0);
+        assert_eq!(place(vec2(100.0, 100.0), EXPANDED, "").x, 0.0);
+        assert_eq!(place(vec2(100.0, 100.0), EXPANDED, "right").x, 0.0);
+    }
+
+    #[test]
+    fn hidden_tabs_keep_the_clock() {
+        let hidden = ["clock".to_owned(), "media".to_owned()];
+        let tabs = shown_tabs(&hidden);
+        assert!(tabs.contains(&Tab::Clock));
+        assert!(!tabs.contains(&Tab::Media));
+        assert_eq!(tabs.len(), 5);
     }
 
     #[test]
