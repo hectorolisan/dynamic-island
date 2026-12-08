@@ -234,6 +234,11 @@ impl Clipboard {
         }
     }
 
+    /// Stops reading the clipboard while the tab is turned off in settings.
+    pub fn set_visible(&self, on: bool) {
+        self.data.set_active(on);
+    }
+
     fn copy(&mut self, entry: &Entry) {
         if self.writer.is_none() {
             self.writer = arboard::Clipboard::new().ok();
