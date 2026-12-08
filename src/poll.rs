@@ -22,6 +22,11 @@ impl<T: Clone> Shared<T> {
             self.thread.unpark();
         }
     }
+
+    /// Samples again now instead of waiting for the next tick.
+    pub fn wake(&self) {
+        self.thread.unpark();
+    }
 }
 
 /// Builds a sampler on its own thread (OS handles may not be `Send`), runs it every `every`

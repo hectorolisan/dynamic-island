@@ -13,6 +13,7 @@ auto-launch = "0.6.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
 directories = "6.0.0"
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "links", "wayland", "x11"] }
+global-hotkey = "0.11.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 starship-battery = "0.12.0"
@@ -30,8 +31,21 @@ windows = { version = "0.101.0", features = [
     "Foundation",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
+    "Win32_System_DataExchange",
     "Win32_UI_Controls",
+    "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSPasteboard",
+    "NSResponder",
+    "NSRunningApplication",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 mpris = "2.1.0"

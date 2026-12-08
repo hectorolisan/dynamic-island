@@ -7,6 +7,7 @@ Lightweight dynamic island for the desktop (Windows, macOS and Linux): clock, po
 - **Geist** — Geist, Geist Mono and Geist Pixel fonts embedded in the binary
 - **sysinfo + starship-battery** — CPU, memory, GPU and battery
 - **arboard** — clipboard text and images
+- **global-hotkey** — Ctrl+Alt+Space pin, Ctrl+Alt+V clipboard, Ctrl+Alt+P pomodoro
 - **windows / mpris** — now playing via GSMTC (Windows) and MPRIS (Linux); Spotify and Music via AppleScript on macOS
 - **serde_json** — reads Claude Code and Codex session logs
 - **ureq** — GitHub API over the OS TLS stack
@@ -15,6 +16,12 @@ Lightweight dynamic island for the desktop (Windows, macOS and Linux): clock, po
 - **cargo test** — unit tests of the logic
 
 ![cover](./public/cover.webp)
+
+## Install
+
+Download the binary for your OS from [Releases](https://github.com/hectorolisan/dynamic-island/releases) (built for
+each `v*` tag by `.github/workflows/release.yml`), or build it with `cargo install --path . --locked`. The first run
+registers it to start with the system.
 
 ## Agent notifications
 
@@ -35,7 +42,7 @@ snippets with the right binary path, or add them by hand:
 Notifications and the contribution heatmap use, in order: `github_token` in `config.toml`, the `GITHUB_TOKEN`
 environment variable or the GitHub CLI (`gh auth token`). `config.toml` lives in the OS config dir
 (`%APPDATA%\hectorolisan\dynamic-island\config`, `~/Library/Application Support/dev.hectorolisan.dynamic-island`,
-`~/.config/dynamic-island`).
+`~/.config/dynamic-island`); see `config.example.toml`.
 
 ## Project Structure
 
@@ -47,12 +54,13 @@ dynamic-island/
 │   ├── app.rs           # pill/expanded layout and tabs
 │   ├── clock.rs         # clock, Spanish date and pomodoro
 │   ├── notify.rs        # agent hook events, GitHub notifications, `hook` subcommand
+│   ├── hotkeys.rs       # global shortcuts
 │   ├── github.rs        # GitHub REST/GraphQL client (notifications, contributions)
 │   ├── system.rs        # tray icon (Windows/macOS) and start with the system
 │   ├── config.rs        # config.toml and data dir
 │   ├── ai.rs            # Claude Code / Codex token usage and limits from local logs
 │   ├── media/           # now playing: windows.rs (GSMTC), linux.rs (MPRIS), macos.rs (AppleScript)
-│   ├── clipboard.rs     # clipboard history and filters
+│   ├── clipboard.rs     # clipboard history, filters, password-manager skip
 │   ├── stats.rs         # CPU, memory, GPU, battery
 │   ├── poll.rs          # background sampler threads
 │   ├── theme.rs         # design tokens, fonts, light/dark
