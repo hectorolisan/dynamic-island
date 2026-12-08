@@ -3,6 +3,7 @@ use crate::github::{self, Activity};
 use crate::i18n::t;
 use crate::poll::{self, Shared};
 use crate::theme::{self, Palette};
+use crate::widgets;
 use chrono::{DateTime, Local, Utc};
 use eframe::egui::{self, RichText};
 use serde::{Deserialize, Serialize};
@@ -310,22 +311,26 @@ impl Notifications {
 
     pub fn ui(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let feed = self.data.get();
-        let events = visible(&feed.events, self.cleared);
-        if let Some(a) = &feed.activity {
-            heatmap(ui, p, &a.days);
-            ui.label(
-                RichText::new(format!(
-                    "{} {}",
-                    a.total,
-                    t("contribuciones en el último año", "contributions in the last year")
-                ))
-                .font(theme::mono(10.0))
-                .color(p.muted),
+        let Some(a) = &feed.activity else {
+            self.list(ui, p, &feed.events);
+            return;
+        };
+        ui.columns_const(|[left, right]| {
+            self.list(left, p, &feed.events);
+            right.label(RichText::new(t("Contribuciones", "Contributions")).color(p.muted));
+            heatmap(right, p, &a.days);
+            right.label(
+                RichText::new(format!("{} {}", a.total, t("en el último año", "in the last year")))
+                    .font(theme::mono(10.0))
+                    .color(p.muted),
             );
-            ui.add_space(4.0);
-        }
+        });
+    }
+
+    fn list(&mut self, ui: &mut egui::Ui, p: &Palette, all: &[Event]) {
+        let events = visible(all, self.cleared);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(t("Avisos", "Alerts")).color(p.fg));
+            ui.label(RichText::new(t("Avisos", "Alerts")).color(p.muted));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if !events.is_empty() && ui.small_button(t("Limpiar", "Clear")).clicked() {
                     self.cleared = events.first().map(|e| e.ts);
@@ -333,23 +338,73 @@ impl Notifications {
                 }
             });
         });
-        let events = visible(&feed.events, self.cleared);
+        let events = visible(all, self.cleared);
         if events.is_empty() {
             ui.label(RichText::new(t("Sin avisos", "No alerts")).color(p.muted));
+            return;
         }
+        egui::ScrollArea::vertical()
+            .id_salt("alerts")
+            .auto_shrink([false, false])
+            .show(ui, |ui| Self::cards(ui, p, &events));
+    }
+
+    fn cards(ui: &mut egui::Ui, p: &Palette, events: &[&Event]) {
         for e in events {
-            // Time first from the right so long texts truncate before it instead of covering it.
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let at = e.ts.with_timezone(&Local).format("%H:%M").to_string();
-                ui.label(RichText::new(at).font(theme::mono(10.0)).color(p.muted));
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(icon(e.kind)).color(p.brand));
-                    ui.add(egui::Label::new(RichText::new(&e.title).color(p.fg)).truncate());
-                    ui.add(egui::Label::new(RichText::new(&e.detail).small().color(p.muted)).truncate());
+            widgets::card(ui, p, 8, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    source_icon(ui, p, e);
+                    // Time first from the right so long texts truncate before it instead of covering it.
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        let at = e.ts.with_timezone(&Local).format("%H:%M").to_string();
+                        ui.label(RichText::new(at).font(theme::mono(10.0)).color(p.muted));
+                        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                            ui.spacing_mut().item_spacing.y = 1.0;
+                            ui.add(egui::Label::new(RichText::new(&e.title).strong().color(p.fg)).truncate());
+                            ui.add(egui::Label::new(RichText::new(&e.detail).small().color(p.muted)).truncate());
+                        });
+                    });
                 });
             });
         }
     }
+}
+
+/// Initial and accent name of the rounded square that marks where an event came from.
+pub fn source_mark(source: Source) -> (&'static str, &'static str) {
+    match source {
+        Source::Claude => ("C", "orange"),
+        Source::Codex => ("X", "default"),
+        Source::GitHub => ("G", "violet"),
+        Source::Other => ("•", "sky"),
+    }
+}
+
+fn source_icon(ui: &mut egui::Ui, p: &Palette, e: &Event) {
+    let (letter, accent) = source_mark(e.source);
+    let fill = match accent {
+        "default" if p.multi => p.fg,
+        a => p.tint(a),
+    };
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 8, fill);
+    if e.kind == Kind::Waiting {
+        painter.rect_stroke(
+            rect.expand(2.0),
+            10,
+            egui::Stroke::new(1.5, fill),
+            egui::StrokeKind::Outside,
+        );
+    }
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        letter,
+        egui::FontId::proportional(15.0),
+        p.bg,
+    );
 }
 
 /// Events newer than the last "Clear".
@@ -365,26 +420,34 @@ fn icon(kind: Kind) -> &'static str {
     }
 }
 
+/// Heatmap level 0..=4 of `n` contributions against the busiest day `max`.
+pub fn level(n: u32, max: u32) -> u8 {
+    if n == 0 || max == 0 {
+        0
+    } else {
+        (1 + (n.min(max) * 3 / max)) as u8
+    }
+}
+
 fn heatmap(ui: &mut egui::Ui, p: &Palette, days: &[u32]) {
-    const CELL: f32 = 7.0;
-    const GAP: f32 = 2.0;
+    const CELL: f32 = 10.0;
+    const GAP: f32 = 3.0;
     let weeks = ((ui.available_width() + GAP) / (CELL + GAP)).floor().max(1.0) as usize;
     let shown = &days[days.len().saturating_sub(weeks * 7)..];
     let (rect, _) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), 7.0 * (CELL + GAP)),
         egui::Sense::hover(),
     );
-    let max = shown.iter().copied().max().unwrap_or(0).max(1) as f32;
+    let max = shown.iter().copied().max().unwrap_or(0);
     for (i, &n) in shown.iter().enumerate() {
         let (col, row) = ((i / 7) as f32, (i % 7) as f32);
         let min = rect.min + egui::vec2(col * (CELL + GAP), row * (CELL + GAP));
-        let color = if n == 0 {
-            p.border
-        } else {
-            p.border.lerp_to_gamma(p.brand, 0.35 + 0.65 * n as f32 / max)
+        let color = match level(n, max) {
+            0 => p.border,
+            l => p.border.lerp_to_gamma(p.tint("green"), 0.25 + 0.25 * l as f32),
         };
         ui.painter()
-            .rect_filled(egui::Rect::from_min_size(min, egui::vec2(CELL, CELL)), 2, color);
+            .rect_filled(egui::Rect::from_min_size(min, egui::vec2(CELL, CELL)), 3, color);
     }
 }
 
@@ -396,6 +459,20 @@ mod tests {
         DateTime::parse_from_rfc3339("2026-12-08T10:00:00Z")
             .unwrap()
             .with_timezone(&Utc)
+    }
+
+    #[test]
+    fn heatmap_levels() {
+        assert_eq!(level(0, 10), 0);
+        assert_eq!(level(1, 10), 1);
+        assert_eq!(level(10, 10), 4);
+        assert_eq!(level(5, 0), 0);
+    }
+
+    #[test]
+    fn sources_have_marks() {
+        assert_eq!(source_mark(Source::Claude).0, "C");
+        assert_eq!(source_mark(Source::GitHub).1, "violet");
     }
 
     #[test]

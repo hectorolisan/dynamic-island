@@ -11,7 +11,35 @@ pub struct Palette {
     pub fg: Color32,
     pub muted: Color32,
     pub brand: Color32,
+    /// Multicolor accent: widgets use their own colors (the trailer look) instead of `brand`.
+    pub multi: bool,
+    pub dark: bool,
 }
+
+impl Palette {
+    /// `brand`, or the named accent when the multicolor accent is on.
+    pub fn tint(&self, name: &str) -> Color32 {
+        if !self.multi {
+            return self.brand;
+        }
+        let theme = if self.dark { Theme::Dark } else { Theme::Light };
+        accent_color(accent_index(name), theme)
+    }
+
+    /// Color at `t` (0..1) along `SPECTRUM` when multicolor, else `brand`.
+    pub fn spectrum(&self, t: f32) -> Color32 {
+        if !self.multi {
+            return self.brand;
+        }
+        let pos = t.clamp(0.0, 1.0) * (SPECTRUM.len() - 1) as f32;
+        let k = (pos.floor() as usize).min(SPECTRUM.len() - 2);
+        self.tint(SPECTRUM[k])
+            .lerp_to_gamma(self.tint(SPECTRUM[k + 1]), pos - k as f32)
+    }
+}
+
+/// Accents of the multicolor look, in rainbow order.
+pub const SPECTRUM: [&str; 7] = ["rose", "orange", "yellow", "green", "cyan", "violet", "pink"];
 
 pub const DARK: Palette = Palette {
     bg: Color32::from_rgb(0x00, 0x00, 0x00),
@@ -20,6 +48,8 @@ pub const DARK: Palette = Palette {
     fg: Color32::from_rgb(0xed, 0xed, 0xef),
     muted: Color32::from_rgb(0xa1, 0xa1, 0xaa),
     brand: Color32::from_rgb(0xaa, 0xb3, 0xc6),
+    multi: false,
+    dark: true,
 };
 
 pub const LIGHT: Palette = Palette {
@@ -29,6 +59,8 @@ pub const LIGHT: Palette = Palette {
     fg: Color32::from_rgb(0x18, 0x18, 0x1b),
     muted: Color32::from_rgb(0x52, 0x52, 0x5b),
     brand: Color32::from_rgb(0x33, 0x3b, 0x4b),
+    multi: false,
+    dark: false,
 };
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
@@ -36,6 +68,7 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
 }
 
 /// Accent colors from clock-pwa-web: (name, light, dark). Tailwind 600/700 on light, 400 on dark.
+/// `multicolor` keeps the default brand and paints each widget in its own color.
 pub const ACCENTS: [(&str, Color32, Color32); 18] = [
     ("default", rgb(0x33, 0x3b, 0x4b), rgb(0xaa, 0xb3, 0xc6)),
     ("red", rgb(0xe7, 0x00, 0x0b), rgb(0xff, 0x64, 0x67)),
@@ -48,14 +81,16 @@ pub const ACCENTS: [(&str, Color32, Color32); 18] = [
     ("teal", rgb(0x00, 0x96, 0x89), rgb(0x00, 0xd5, 0xbe)),
     ("cyan", rgb(0x00, 0x92, 0xb8), rgb(0x00, 0xd3, 0xf2)),
     ("sky", rgb(0x00, 0x84, 0xd1), rgb(0x00, 0xbc, 0xff)),
-    ("blue", rgb(0x15, 0x5d, 0xfc), rgb(0x51, 0xa2, 0xff)),
     ("indigo", rgb(0x4f, 0x39, 0xf6), rgb(0x7c, 0x86, 0xff)),
     ("violet", rgb(0x7f, 0x22, 0xfe), rgb(0xa6, 0x84, 0xff)),
     ("purple", rgb(0x98, 0x10, 0xfa), rgb(0xc2, 0x7a, 0xff)),
     ("fuchsia", rgb(0xc8, 0x00, 0xde), rgb(0xed, 0x6a, 0xff)),
     ("pink", rgb(0xe6, 0x00, 0x76), rgb(0xfb, 0x64, 0xb6)),
     ("rose", rgb(0xec, 0x00, 0x3f), rgb(0xff, 0x63, 0x7e)),
+    (MULTICOLOR, rgb(0x33, 0x3b, 0x4b), rgb(0xaa, 0xb3, 0xc6)),
 ];
+
+pub const MULTICOLOR: &str = "multicolor";
 
 static ACCENT: AtomicUsize = AtomicUsize::new(0);
 
@@ -83,6 +118,7 @@ pub fn palette(theme: Theme) -> Palette {
     };
     Palette {
         brand: accent_color(accent(), theme),
+        multi: ACCENTS[accent()].0 == MULTICOLOR,
         ..base
     }
 }
@@ -153,6 +189,7 @@ pub fn apply_style(ctx: &egui::Context) {
             style.text_styles.insert(TextStyle::Small, FontId::proportional(11.0));
             style.text_styles.insert(TextStyle::Monospace, mono(12.0));
             style.spacing.item_spacing = egui::vec2(8.0, 6.0);
+            style.spacing.button_padding = egui::vec2(10.0, 4.0);
             let v = &mut style.visuals;
             v.override_text_color = Some(p.fg);
             v.panel_fill = p.bg;
@@ -163,7 +200,7 @@ pub fn apply_style(ctx: &egui::Context) {
             v.selection.bg_fill = p.brand.linear_multiply(0.22);
             v.selection.stroke = egui::Stroke::new(1.0, p.brand);
             for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
-                w.corner_radius = 6.into();
+                w.corner_radius = 8.into();
             }
             v.widgets.inactive.weak_bg_fill = p.card;
             v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, p.border);
@@ -192,6 +229,21 @@ mod tests {
         assert_eq!(accent_index("nope"), 0);
         assert_eq!(accent_color(8, Theme::Dark), rgb(0x00, 0xd5, 0xbe));
         assert_eq!(accent_color(99, Theme::Light), ACCENTS[17].1);
+    }
+
+    #[test]
+    fn multicolor_tints_by_name() {
+        let mut p = DARK;
+        assert_eq!(p.tint("cyan"), p.brand);
+        p.multi = true;
+        assert_eq!(p.tint("cyan"), rgb(0x00, 0xd3, 0xf2));
+        assert_eq!(ACCENTS[17].0, MULTICOLOR);
+        assert_eq!(accent_index("blue"), 0);
+        assert_eq!(p.spectrum(0.0), p.tint("rose"));
+        assert_eq!(p.spectrum(1.0), p.tint("pink"));
+        assert_eq!(p.spectrum(0.5), p.tint("green"));
+        p.multi = false;
+        assert_eq!(p.spectrum(0.5), p.brand);
     }
 
     #[test]

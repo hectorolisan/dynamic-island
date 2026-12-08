@@ -9,13 +9,15 @@ use crate::{
     notify::Notifications,
     stats::Stats,
     system::{self, Action, Tray},
-    theme,
+    theme, widgets,
 };
 use eframe::egui::{self, Align, Layout, RichText, Vec2, ViewportCommand, pos2, vec2};
 use std::time::{Duration, Instant};
 
 pub const COLLAPSED: Vec2 = vec2(150.0, 32.0);
-const EXPANDED: Vec2 = vec2(560.0, 250.0);
+const EXPANDED: Vec2 = vec2(560.0, 270.0);
+/// Seconds for the tab highlight slide and the pane fade-in.
+const TAB_ANIMATION: f32 = 0.2;
 /// Grace period before collapsing once the pointer leaves.
 const CLOSE_DELAY: Duration = Duration::from_millis(350);
 const TOP_MARGIN: f32 = 8.0;
@@ -100,6 +102,7 @@ pub struct IslandApp {
     settings: bool,
     last_hover: Instant,
     tab: Tab,
+    switched: Instant,
     placed_for: Option<Vec2>,
     state: config::State,
     clock: Clock,
@@ -129,6 +132,7 @@ impl IslandApp {
             settings: false,
             last_hover: Instant::now(),
             tab: Tab::Clock,
+            switched: Instant::now(),
             placed_for: None,
             state,
             clock: Clock::default(),
@@ -185,26 +189,68 @@ impl IslandApp {
         }
     }
 
+    fn switch(&mut self, tab: Tab, settings: bool) {
+        if (self.tab, self.settings) != (tab, settings) {
+            self.switched = Instant::now();
+        }
+        (self.tab, self.settings) = (tab, settings);
+    }
+
+    /// Tabs with a filled highlight that slides to the active one.
+    fn tab_bar(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
+        let highlight = ui.painter().add(egui::Shape::Noop);
+        let mut active_rect = None;
+        for tab in shown_tabs(&self.state.hidden) {
+            let active = !self.settings && self.tab == tab;
+            let galley = ui.painter().layout_no_wrap(
+                tab.label().to_owned(),
+                egui::FontId::proportional(12.5),
+                egui::Color32::PLACEHOLDER,
+            );
+            let (rect, response) = ui.allocate_exact_size(galley.size() + vec2(20.0, 10.0), egui::Sense::click());
+            let color = if active || response.hovered() { p.fg } else { p.muted };
+            ui.painter().galley(rect.center() - galley.size() / 2.0, galley, color);
+            if active {
+                active_rect = Some(rect);
+            }
+            if response.clicked() {
+                self.switch(tab, false);
+            }
+        }
+        if let Some(r) = active_rect {
+            let id = ui.scope_id().with("tab-highlight");
+            let ctx = ui.ctx();
+            let x = ctx.animate_value_with_time(id.with("x"), r.left(), TAB_ANIMATION);
+            let w = ctx.animate_value_with_time(id.with("w"), r.width(), TAB_ANIMATION);
+            let rect = egui::Rect::from_min_size(pos2(x, r.top()), vec2(w, r.height()));
+            ui.painter().set(highlight, egui::Shape::rect_filled(rect, 8, p.border));
+        }
+    }
+
     fn expanded_view(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
         ui.horizontal(|ui| {
-            for tab in shown_tabs(&self.state.hidden) {
-                let active = !self.settings && self.tab == tab;
-                let text = RichText::new(tab.label()).color(if active { p.brand } else { p.muted });
-                if ui.selectable_label(active, text).clicked() {
-                    self.tab = tab;
-                    self.settings = false;
-                }
-            }
+            ui.spacing_mut().item_spacing.x = 2.0;
+            self.tab_bar(ui, p);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if gear(ui, p, self.settings)
                     .on_hover_text(t("Ajustes", "Settings"))
                     .clicked()
                 {
-                    self.settings = !self.settings;
+                    self.switch(self.tab, !self.settings);
                 }
             });
         });
         ui.separator();
+        let fade = fade_in(self.switched.elapsed().as_secs_f32());
+        if fade < 1.0 {
+            ui.multiply_opacity(fade);
+            ui.ctx().request_repaint();
+        }
+        // Alerts scroll only their list, so the heatmap stays put.
+        if !self.settings && self.tab == Tab::Notifications {
+            self.notifications.ui(ui, p);
+            return;
+        }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             if self.settings {
                 self.settings_view(ui, p);
@@ -232,15 +278,17 @@ impl IslandApp {
                 self.expanded = self.pinned;
             }
             Hotkey::Clipboard => {
-                (self.pinned, self.expanded, self.settings) = (true, true, false);
-                self.tab = Tab::Clipboard;
+                (self.pinned, self.expanded) = (true, true);
+                self.switch(Tab::Clipboard, false);
             }
             Hotkey::Pomodoro => self.clock.pomodoro.toggle(Instant::now()),
         }
     }
 
     fn settings_view(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
-        let start = ui.checkbox(&mut self.autostart, t("Abrir al iniciar el sistema", "Open at login"));
+        let start = tinted(ui, p.tint("yellow"), |ui| {
+            ui.checkbox(&mut self.autostart, t("Abrir al iniciar el sistema", "Open at login"))
+        });
         if start.changed() {
             system::set_autostart(self.autostart);
         }
@@ -253,7 +301,7 @@ impl IslandApp {
                 let end = (start + SWATCH_COLUMNS).min(theme::ACCENTS.len());
                 for i in start..end {
                     let name = theme::ACCENTS[i].0;
-                    if swatch(ui, p, theme::accent_color(i, theme), i == theme::accent())
+                    if swatch(ui, p, i, theme, i == theme::accent())
                         .on_hover_text(name)
                         .clicked()
                     {
@@ -267,18 +315,32 @@ impl IslandApp {
         }
         ui.add_space(6.0);
         let themes = theme::THEMES.map(|c| (c, theme_label(c)));
-        if let Some(c) = choice(ui, p, t("Tema", "Theme"), &themes, &self.state.theme) {
+        if let Some(c) = choice(ui, p, p.tint("violet"), t("Tema", "Theme"), &themes, &self.state.theme) {
             ui.ctx().set_theme(theme::preference(c));
             self.state.theme = c.to_owned();
             config::save_state(&self.state);
         }
         let positions = POSITIONS.map(|c| (c, position_label(c)));
-        if let Some(c) = choice(ui, p, t("Posición", "Position"), &positions, &self.state.position) {
+        if let Some(c) = choice(
+            ui,
+            p,
+            p.tint("cyan"),
+            t("Posición", "Position"),
+            &positions,
+            &self.state.position,
+        ) {
             self.state.position = c.to_owned();
             self.placed_for = None;
             config::save_state(&self.state);
         }
-        if let Some(c) = choice(ui, p, t("Idioma", "Language"), &i18n::CHOICES, &self.state.lang) {
+        if let Some(c) = choice(
+            ui,
+            p,
+            p.tint("green"),
+            t("Idioma", "Language"),
+            &i18n::CHOICES,
+            &self.state.lang,
+        ) {
             i18n::set(i18n::resolve(c));
             self.state.lang = c.to_owned();
             config::save_state(&self.state);
@@ -286,9 +348,10 @@ impl IslandApp {
         ui.add_space(6.0);
         ui.label(RichText::new(t("Pestañas", "Tabs")).color(p.fg));
         ui.horizontal_wrapped(|ui| {
-            for tab in Tab::ALL.into_iter().skip(1) {
+            for (k, tab) in Tab::ALL.into_iter().skip(1).enumerate() {
                 let mut on = !self.state.hidden.iter().any(|h| h == tab.key());
-                if ui.checkbox(&mut on, tab.label()).changed() {
+                let color = p.spectrum(k as f32 / (Tab::ALL.len() - 2) as f32);
+                if tinted(ui, color, |ui| ui.checkbox(&mut on, tab.label())).changed() {
                     self.state.hidden.retain(|h| h != tab.key());
                     if !on {
                         self.state.hidden.push(tab.key().to_owned());
@@ -311,6 +374,11 @@ impl IslandApp {
         ui.add_space((ui.available_height() - CREDIT_HEIGHT).max(10.0));
         credit::show(ui, p);
     }
+}
+
+/// Pane opacity `secs` after a tab switch (cubic out).
+pub fn fade_in(secs: f32) -> f32 {
+    egui::emath::easing::cubic_out((secs / TAB_ANIMATION).clamp(0.0, 1.0))
 }
 
 /// Gear icon painted by hand: no font in the binary has the glyph.
@@ -343,9 +411,24 @@ fn position_label(choice: &str) -> &'static str {
 }
 
 /// Label plus one selectable option per choice; returns the clicked one.
+/// Runs `add` with checkmarks and selected options drawn in `color`.
+fn tinted<R>(ui: &mut egui::Ui, color: egui::Color32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.scope(|ui| {
+        let v = ui.visuals_mut();
+        v.selection.bg_fill = color.linear_multiply(0.22);
+        v.selection.stroke = egui::Stroke::new(1.0, color);
+        for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
+            w.fg_stroke.color = color;
+        }
+        add(ui)
+    })
+    .inner
+}
+
 fn choice<'a>(
     ui: &mut egui::Ui,
     p: &theme::Palette,
+    color: egui::Color32,
     label: &str,
     options: &[(&'a str, &str)],
     current: &str,
@@ -357,7 +440,7 @@ fn choice<'a>(
             ui.label(RichText::new(label).color(p.fg));
         });
         for (code, name) in options {
-            if ui.selectable_label(current == *code, *name).clicked() {
+            if tinted(ui, color, |ui| ui.selectable_label(current == *code, *name)).clicked() {
                 picked = Some(*code);
             }
         }
@@ -365,11 +448,16 @@ fn choice<'a>(
     picked
 }
 
-fn swatch(ui: &mut egui::Ui, p: &theme::Palette, color: egui::Color32, selected: bool) -> egui::Response {
+fn swatch(ui: &mut egui::Ui, p: &theme::Palette, index: usize, theme: egui::Theme, selected: bool) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(26.0, 26.0), egui::Sense::click());
     let painter = ui.painter();
     let radius = if selected || response.hovered() { 9.5 } else { 8.5 };
-    painter.circle_filled(rect.center(), radius, color);
+    if theme::ACCENTS[index].0 == theme::MULTICOLOR {
+        let wheel = theme::SPECTRUM.map(|c| theme::accent_color(theme::accent_index(c), theme));
+        widgets::color_wheel(painter, rect.center(), radius, &wheel);
+    } else {
+        painter.circle_filled(rect.center(), radius, theme::accent_color(index, theme));
+    }
     if selected {
         painter.circle_stroke(rect.center(), 12.0, egui::Stroke::new(2.0, p.fg));
     }
@@ -424,11 +512,11 @@ impl eframe::App for IslandApp {
         // Collapsed content fades out over the first half, expanded content fades in over the second.
         let open = t > 0.5;
         let margin = if open {
-            egui::Margin::symmetric(14, 10)
+            egui::Margin::symmetric(14, 12)
         } else {
             egui::Margin::symmetric(12, 0)
         };
-        let radius = (16.0 + 2.0 * t).round() as u8;
+        let radius = (16.0 + 6.0 * t).round() as u8;
         egui::Frame::new()
             .fill(p.bg)
             .stroke(egui::Stroke::new(1.0, p.border))
@@ -480,6 +568,14 @@ mod tests {
         assert!(tabs.contains(&Tab::Clock));
         assert!(!tabs.contains(&Tab::Media));
         assert_eq!(tabs.len(), 5);
+    }
+
+    #[test]
+    fn pane_fades_in_after_switch() {
+        assert_eq!(fade_in(0.0), 0.0);
+        assert!(fade_in(TAB_ANIMATION / 2.0) > 0.5);
+        assert_eq!(fade_in(TAB_ANIMATION), 1.0);
+        assert_eq!(fade_in(10.0), 1.0);
     }
 
     #[test]

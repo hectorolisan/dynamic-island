@@ -1,6 +1,7 @@
 use crate::i18n::t;
 use crate::poll::{self, Shared};
 use crate::theme::{self, Palette};
+use crate::widgets;
 use eframe::egui::{self, FontId, RichText};
 use starship_battery::State;
 use std::time::Duration;
@@ -91,50 +92,48 @@ impl Stats {
     pub fn ui(&self, ui: &mut egui::Ui, p: &Palette) {
         let s = self.data.get();
         let mem = ratio(s.mem_used, s.mem_total);
-        let gpu = s.gpu.map(|g| (format!("{g:.0}%"), g / 100.0, String::new()));
-        let bat = s.battery.as_ref().map(|b| {
-            let label = battery_label(b.state).to_owned();
-            (format!("{:.0}%", b.percent), b.percent / 100.0, label)
-        });
-        let cards = [
-            ("CPU", Some((format!("{:.0}%", s.cpu), s.cpu / 100.0, String::new()))),
+        let gpu = s.gpu.map(|g| (g / 100.0, String::new()));
+        let bat = s
+            .battery
+            .as_ref()
+            .map(|b| (b.percent / 100.0, battery_label(b.state).to_owned()));
+        let gauges = [
+            ("CPU", "cyan", Some((s.cpu / 100.0, String::new()))),
             (
                 t("Memoria", "Memory"),
-                Some((
-                    format!("{:.0}%", mem * 100.0),
-                    mem,
-                    format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)),
-                )),
+                "violet",
+                Some((mem, format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)))),
             ),
-            ("GPU", gpu),
-            (t("Batería", "Battery"), bat),
+            ("GPU", "pink", gpu),
+            (t("Batería", "Battery"), "green", bat),
         ];
+        ui.add_space(8.0);
         ui.columns(4, |cols| {
-            for (col, (name, value)) in cols.iter_mut().zip(cards) {
-                card(col, p, name, value);
+            for (col, (name, accent, value)) in cols.iter_mut().zip(gauges) {
+                gauge(col, p, name, p.tint(accent), value);
             }
         });
     }
 }
 
-fn card(ui: &mut egui::Ui, p: &Palette, name: &str, value: Option<(String, f32, String)>) {
-    egui::Frame::new()
-        .fill(p.card)
-        .stroke(egui::Stroke::new(1.0, p.border))
-        .corner_radius(10)
-        .inner_margin(10)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(name).color(p.muted).small());
-            let (text, fraction, detail) = value.unwrap_or((t("N/D", "N/A").into(), 0.0, String::new()));
-            ui.label(RichText::new(text).font(FontId::new(26.0, theme::pixel())).color(p.fg));
-            ui.add(
-                egui::ProgressBar::new(fraction.clamp(0.0, 1.0))
-                    .desired_height(4.0)
-                    .fill(p.brand),
-            );
+/// Ring gauge with the percent inside, name and detail below.
+fn gauge(ui: &mut egui::Ui, p: &Palette, name: &str, color: egui::Color32, value: Option<(f32, String)>) {
+    ui.vertical_centered(|ui| {
+        let text = value
+            .as_ref()
+            .map_or_else(|| t("N/D", "N/A").to_owned(), |(f, _)| percent(*f));
+        let font = FontId::new(22.0, theme::pixel());
+        widgets::ring(ui, p, 96.0, value.as_ref().map(|(f, _)| *f), color, &text, font);
+        ui.add_space(4.0);
+        ui.label(RichText::new(name).color(p.muted));
+        if let Some((_, detail)) = value.filter(|(_, d)| !d.is_empty()) {
             ui.label(RichText::new(detail).font(theme::mono(10.0)).color(p.muted));
-        });
+        }
+    });
+}
+
+pub fn percent(fraction: f32) -> String {
+    format!("{:.0}%", (fraction * 100.0).clamp(0.0, 100.0))
 }
 
 #[cfg(test)]
@@ -151,6 +150,13 @@ mod tests {
     fn ratio_handles_zero_total() {
         assert_eq!(ratio(1, 0), 0.0);
         assert_eq!(ratio(1, 4), 0.25);
+    }
+
+    #[test]
+    fn percent_is_clamped() {
+        assert_eq!(percent(0.344), "34%");
+        assert_eq!(percent(1.5), "100%");
+        assert_eq!(percent(-0.1), "0%");
     }
 
     #[test]

@@ -16,6 +16,7 @@ mod poll;
 mod stats;
 mod system;
 mod theme;
+mod widgets;
 
 use eframe::egui;
 

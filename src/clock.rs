@@ -174,11 +174,12 @@ impl Clock {
             egui::TextFormat::simple(FontId::new(15.0, theme::pixel()), p.fg),
         );
         if self.pomodoro.active() {
+            job.append("•", 7.0, egui::TextFormat::simple(theme::mono(10.0), p.border));
             let left = mmss(self.pomodoro.remaining(Instant::now()));
             job.append(
-                &format!("● {left}"),
-                8.0,
-                egui::TextFormat::simple(theme::mono(12.0), p.brand),
+                &left,
+                7.0,
+                egui::TextFormat::simple(FontId::new(15.0, theme::pixel()), p.tint("yellow")),
             );
         }
         job
@@ -187,30 +188,32 @@ impl Clock {
     pub fn ui(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let now = Local::now().naive_local();
         let instant = Instant::now();
+        ui.add_space(4.0);
         ui.columns(2, |cols| {
             cols[0].vertical(|ui| {
                 ui.label(
                     RichText::new(time(now))
-                        .font(FontId::new(56.0, theme::pixel()))
+                        .font(FontId::new(84.0, theme::pixel()))
                         .color(p.fg),
                 );
-                ui.label(RichText::new(date(now, i18n::lang())).color(p.muted));
+                ui.label(RichText::new(date(now, i18n::lang())).size(14.0).color(p.muted));
             });
             cols[1].vertical(|ui| {
                 let pomo = &mut self.pomodoro;
                 ui.label(RichText::new(pomo.phase.label()).color(p.muted));
                 ui.label(
                     RichText::new(mmss(pomo.remaining(instant)))
-                        .font(FontId::new(40.0, theme::pixel()))
-                        .color(p.brand),
+                        .font(FontId::new(54.0, theme::pixel()))
+                        .color(p.tint("yellow")),
                 );
+                ui.add_space(2.0);
                 ui.horizontal(|ui| {
                     if pomo.running() {
                         if ui.button(t("Pausa", "Pause")).clicked() {
                             pomo.pause(instant);
                         }
                     } else if ui
-                        .add(egui::Button::new(RichText::new(t("Iniciar", "Start")).color(p.bg)).fill(p.brand))
+                        .add(egui::Button::new(RichText::new(t("Iniciar", "Start")).color(p.bg)).fill(p.tint("yellow")))
                         .clicked()
                     {
                         pomo.start(instant);

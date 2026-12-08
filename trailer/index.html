@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="es" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-Regular.ttf"); font-weight: 400; }
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-Medium.ttf"); font-weight: 500; }
+      @font-face { font-family: "Geist Mono"; src: url("assets/fonts/GeistMono-Regular.ttf"); }
+      @font-face { font-family: "Geist Pixel"; src: url("assets/fonts/GeistPixel-Square.ttf"); }
+      :root {
+        --bg: #000;
+        --card: #111;
+        --border: #222;
+        --fg: #ededef;
+        --muted: #a1a1aa;
+        --brand: #aab3c6;
+        --yellow: #facc15;
+        --dots: #f2a900;
+        --green: #05df72;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+      #root { position: relative; width: 100%; height: 100%; font-family: "Geist", sans-serif; color: var(--fg); overflow: hidden; }
+      #cam { position: absolute; inset: 0; }
+      .scene { position: absolute; inset: 0; overflow: hidden; }
+      .px { font-family: "Geist Pixel", monospace; }
+      .mono { font-family: "Geist Mono", monospace; }
+      .abs { position: absolute; }
+      .center { position: absolute; left: 50%; top: 50%; }
+      .yellow-bg {
+        position: absolute; inset: -400px;
+        background: radial-gradient(circle, var(--dots) 9px, transparent 10px) 0 0 / 56px 56px, var(--yellow);
+      }
+
+      /* S1 */
+      #s1 { background: #000; }
+      .s1-lines { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+      .line { font-size: 132px; font-weight: 500; letter-spacing: -0.04em; line-height: 1.05; white-space: pre; }
+      .line .px { color: var(--yellow); letter-spacing: 0; }
+      .ch { display: none; }
+      .caret { display: inline-block; width: 10px; height: 110px; background: var(--yellow); margin-left: 8px; vertical-align: -12px; }
+      #dot { width: 28px; height: 28px; border-radius: 50%; background: #fff; margin: -14px 0 0 -14px; box-shadow: 0 0 40px 10px rgba(255,255,255,.6); }
+
+      /* S2 */
+      #island {
+        width: 450px; height: 96px; border-radius: 48px; background: #000; overflow: hidden;
+        box-shadow: 0 40px 90px rgba(0,0,0,.45), 0 0 0 1px #222 inset;
+      }
+      #pillContent { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 22px; font-size: 50px; }
+      #pillContent .sep { width: 10px; height: 10px; border-radius: 50%; background: #444; }
+      #pillContent .pomo { color: var(--brand); }
+      #headline { left: 0; right: 0; top: 650px; text-align: center; font-size: 66px; font-weight: 500; color: #000; letter-spacing: -0.03em; }
+      #headline span { display: inline-block; }
+      #cursor { left: 0; top: 0; width: 46px; }
+      #panel { position: absolute; left: 0; top: 0; width: 1360px; height: 690px; opacity: 0; }
+      .tabs { position: absolute; left: 36px; top: 30px; height: 64px; display: flex; gap: 8px; }
+      .tab { width: 190px; height: 64px; display: flex; align-items: center; justify-content: center; font-size: 29px; font-weight: 500; color: var(--muted); position: relative; z-index: 1; }
+      .tab.p { width: 230px; }
+      #tabhl { position: absolute; left: 36px; top: 30px; width: 190px; height: 64px; border-radius: 16px; background: #222; }
+      .gear { position: absolute; right: 44px; top: 42px; width: 40px; height: 40px; }
+      .divider { position: absolute; left: 36px; right: 36px; top: 116px; height: 2px; background: #222; }
+      .pane { position: absolute; left: 40px; top: 140px; width: 1280px; height: 510px; opacity: 0; }
+      .bgword { position: absolute; top: 40px; left: 0; font-size: 300px; font-weight: 500; letter-spacing: -0.05em; color: rgba(0,0,0,.08); white-space: nowrap; opacity: 0; }
+      .caption { position: absolute; left: 0; right: 0; top: 925px; text-align: center; font-size: 46px; font-weight: 500; color: #000; letter-spacing: -0.02em; opacity: 0; }
+      .caption b { font-family: "Geist Pixel", monospace; font-weight: 400; margin-right: 18px; }
+
+      /* clock */
+      .bigclock { font-size: 230px; line-height: 1; color: #fff; }
+      .date { font-size: 38px; color: var(--muted); margin-top: 30px; }
+      .pomo-col { position: absolute; left: 720px; top: 10px; }
+      .label { font-size: 32px; color: var(--muted); }
+      .pomo-time { font-size: 150px; color: var(--brand); line-height: 1.1; margin: 10px 0 20px; }
+      .btns { display: flex; gap: 16px; }
+      .btn { padding: 12px 26px; border-radius: 14px; background: #161616; border: 1px solid #2a2a2a; font-size: 32px; font-weight: 500; color: var(--fg); }
+      .btn.primary { background: var(--brand); color: #000; border-color: var(--brand); }
+
+      /* media */
+      .art { position: absolute; left: 0; top: 20px; width: 420px; height: 420px; border-radius: 32px; overflow: hidden;
+        background: conic-gradient(from 200deg, #ff637e, #a684ff, #00d3f2, #fdc700, #ff637e); }
+      .art::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 30% 25%, rgba(255,255,255,.35), transparent 55%), radial-gradient(circle at 70% 80%, rgba(0,0,0,.45), transparent 60%); }
+      .art .disc { position: absolute; left: 110px; top: 110px; width: 200px; height: 200px; border-radius: 50%; background: repeating-radial-gradient(circle, #111 0 6px, #1c1c1c 6px 9px); box-shadow: 0 0 0 6px rgba(0,0,0,.3); z-index: 1; }
+      .art .disc::after { content: ""; position: absolute; left: 80px; top: 80px; width: 40px; height: 40px; border-radius: 50%; background: var(--yellow); }
+      .media-info { position: absolute; left: 480px; top: 30px; width: 800px; }
+      .song { font-size: 72px; font-weight: 500; letter-spacing: -0.03em; color: #fff; }
+      .artist { font-size: 38px; color: var(--muted); margin-top: 6px; }
+      .bar { position: relative; height: 10px; border-radius: 5px; background: #262626; margin-top: 40px; overflow: hidden; }
+      .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 32%; background: #fff; border-radius: 5px; }
+      .times { display: flex; justify-content: space-between; font-size: 26px; color: var(--muted); margin-top: 12px; }
+      .transport { display: flex; gap: 60px; align-items: center; margin-top: 30px; }
+      .transport svg { height: 54px; fill: #fff; }
+      .eq { position: absolute; left: 480px; bottom: 10px; display: flex; gap: 7px; align-items: flex-end; height: 90px; }
+      .eq i { width: 14px; height: 90px; border-radius: 4px; background: var(--brand); transform-origin: 50% 100%; transform: scaleY(.15); }
+
+      /* ai */
+      .card { position: absolute; top: 10px; width: 615px; height: 490px; border-radius: 30px; background: var(--card); border: 1px solid var(--border); padding: 36px 40px; }
+      .card h3 { font-size: 44px; font-weight: 500; color: #fff; display: flex; align-items: center; justify-content: space-between; }
+      .badge { font-size: 26px; color: var(--green); display: flex; align-items: center; gap: 10px; }
+      .badge i { width: 14px; height: 14px; border-radius: 50%; background: var(--green); box-shadow: 0 0 14px var(--green); }
+      .tokens { font-size: 96px; color: #fff; margin: 4px 0 18px; }
+      .lim { display: flex; justify-content: space-between; font-size: 28px; color: var(--muted); margin-top: 18px; }
+      .lim b { color: #fff; font-weight: 500; }
+      .lbar { height: 14px; border-radius: 7px; background: #262626; margin-top: 10px; overflow: hidden; }
+      .lbar i { display: block; height: 100%; width: 0; border-radius: 7px; background: var(--brand); }
+
+      /* alerts */
+      .notif { position: absolute; left: 0; width: 680px; height: 128px; border-radius: 24px; background: var(--card); border: 1px solid var(--border); display: flex; align-items: center; gap: 24px; padding: 0 28px; opacity: 0; }
+      .notif .ic { width: 72px; height: 72px; border-radius: 20px; display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 500; color: #000; flex: none; }
+      .notif .tx { flex: 1; min-width: 0; }
+      .notif .t1 { font-size: 30px; font-weight: 500; color: #fff; }
+      .notif .t2 { font-size: 25px; color: var(--muted); margin-top: 4px; white-space: nowrap; }
+      .notif .when { font-size: 22px; color: #71717a; align-self: flex-start; margin-top: 26px; }
+      .heat { position: absolute; left: 740px; top: 54px; display: grid; grid-template-columns: repeat(18, 24px); grid-auto-rows: 24px; gap: 6px; }
+      .heat i { border-radius: 5px; background: #1a1a1a; }
+      .heat-label { position: absolute; left: 740px; top: 0; }
+
+      /* clipboard */
+      .clip-head { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: center; }
+      .row { position: absolute; left: 0; width: 1280px; height: 92px; border-radius: 20px; background: var(--card); border: 1px solid var(--border); display: flex; align-items: center; gap: 24px; padding: 0 28px; font-size: 30px; color: var(--fg); }
+      .row .kind { margin-left: auto; font-size: 22px; color: var(--muted); border: 1px solid #333; border-radius: 10px; padding: 6px 14px; }
+      .row .thumb { width: 60px; height: 60px; border-radius: 12px; background: linear-gradient(135deg, #00d3f2, #a684ff 60%, #fb64b6); }
+      .row .mono { font-size: 28px; color: #c9d1d9; }
+      .row .mono em { color: #ff637e; font-style: normal; }
+      .row .mono s { color: #05df72; text-decoration: none; }
+
+      /* system */
+      .gauge { position: absolute; top: 40px; width: 260px; text-align: center; }
+      .gauge svg { width: 260px; height: 260px; }
+      .gauge .val { position: absolute; left: 0; right: 0; top: 92px; font-size: 70px; color: #fff; }
+      .gauge .label { margin-top: 26px; }
+      .spark { position: absolute; left: 0; bottom: 0; width: 1280px; height: 90px; }
+
+      /* S4 */
+      #s4 { background: #000; }
+      .slam { position: absolute; left: 0; right: 0; top: 50%; text-align: center; font-size: 250px; font-weight: 500; letter-spacing: -0.05em; line-height: 1; margin-top: -125px; opacity: 0; white-space: nowrap; }
+      #oswrap { position: absolute; inset: 0; opacity: 0; }
+      #os { position: absolute; left: 0; right: 0; top: 330px; text-align: center; font-size: 120px; font-weight: 500; letter-spacing: -0.04em; color: #fff; }
+      #os span { color: var(--yellow); }
+      .keys { position: absolute; left: 0; right: 0; top: 560px; display: flex; justify-content: center; align-items: center; gap: 28px; }
+      .key { height: 140px; min-width: 170px; padding: 0 40px; border-radius: 26px; background: #f4f4f5; color: #000; font-size: 54px; font-weight: 500; display: flex; align-items: center; justify-content: center; box-shadow: 0 14px 0 #a1a1aa; opacity: 0; }
+      .plus { font-size: 70px; color: #52525b; }
+      #keycap { position: absolute; left: 0; right: 0; top: 780px; text-align: center; font-size: 40px; color: var(--muted); opacity: 0; }
+
+      /* S5 */
+      #pill2 { width: 450px; height: 96px; border-radius: 48px; background: #000; display: flex; align-items: center; justify-content: center; gap: 22px; font-size: 50px; color: #fff; }
+      #pill2 .sep { width: 10px; height: 10px; border-radius: 50%; background: #444; }
+      #headline2 { left: 0; right: 0; top: 640px; text-align: center; font-size: 76px; font-weight: 500; color: #000; letter-spacing: -0.03em; opacity: 0; }
+      #logo { position: absolute; left: 0; right: 0; top: 330px; text-align: center; font-size: 190px; color: #000; line-height: 1; white-space: nowrap; }
+      #logo span { display: inline-block; opacity: 0; }
+      #sub { position: absolute; left: 0; right: 0; top: 570px; text-align: center; font-size: 48px; font-weight: 500; color: #000; letter-spacing: -0.02em; opacity: 0; }
+      #url { position: absolute; left: 50%; top: 680px; padding: 22px 40px; border-radius: 999px; background: #000; color: #fff; font-size: 38px; white-space: nowrap; opacity: 0; }
+      #url span { color: var(--yellow); }
+      #mini { position: absolute; left: 50%; top: 22px; width: 240px; height: 52px; border-radius: 26px; background: #000; color: #fff; font-size: 28px; display: flex; align-items: center; justify-content: center; }
+
+      #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+      #fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+      #vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.35) 100%); }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="30" data-width="1920" data-height="1080">
+      <audio id="music" data-start="0" data-duration="30" data-track-index="9" data-volume="1" src="assets/soundtrack.wav"></audio>
+
+      <div id="cam">
+        <!-- S1: cold open -->
+        <section id="s1" class="scene clip" data-start="0" data-duration="4.05" data-track-index="0">
+          <div class="s1-lines">
+            <div class="line" id="l1"></div>
+            <div class="line" id="l2"></div>
+          </div>
+          <div id="dot" class="center" style="opacity: 0"></div>
+        </section>
+
+        <!-- S2: pill + expanded island -->
+        <section id="s2" class="scene clip" data-start="4" data-duration="16" data-track-index="1">
+          <div class="yellow-bg" id="bg2"></div>
+          <div class="bgword" id="w0">RELOJ · POMODORO · RELOJ</div>
+          <div class="bgword" id="w1">MEDIA · MEDIA · MEDIA</div>
+          <div class="bgword" id="w2">CLAUDE · CODEX · CLAUDE</div>
+          <div class="bgword" id="w3">AVISOS · GITHUB · AVISOS</div>
+          <div class="bgword" id="w4">COPIAR · PEGAR · COPIAR</div>
+          <div class="bgword" id="w5">CPU · RAM · GPU · CPU</div>
+
+          <div id="island" class="center">
+            <div id="pillContent"><span class="px">16:06</span><i class="sep"></i><span class="px pomo">25:00</span></div>
+            <div id="panel">
+              <div id="tabhl"></div>
+              <div class="tabs">
+                <div class="tab" id="t0">Reloj</div>
+                <div class="tab" id="t1">Media</div>
+                <div class="tab" id="t2">IA</div>
+                <div class="tab" id="t3">Avisos</div>
+                <div class="tab p" id="t4">Portapapeles</div>
+                <div class="tab" id="t5">Sistema</div>
+              </div>
+              <svg class="gear" viewBox="0 0 24 24" fill="#a1a1aa"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.3 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.3-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+              <div class="divider"></div>
+
+              <!-- clock -->
+              <div class="pane" id="p0">
+                <div class="bigclock px">16:06</div>
+                <div class="date">martes, 8 de diciembre</div>
+                <div class="pomo-col">
+                  <div class="label">Enfoque</div>
+                  <div class="pomo-time px" id="pomo">25:00</div>
+                  <div class="btns"><div class="btn primary" id="startBtn">Iniciar</div><div class="btn">Saltar</div><div class="btn">Reiniciar</div></div>
+                  <div class="label" style="margin-top: 22px">Rondas: 0</div>
+                </div>
+              </div>
+
+              <!-- media -->
+              <div class="pane" id="p1">
+                <div class="art"><div class="disc" id="disc"></div></div>
+                <div class="media-info">
+                  <div class="label">Reproduciendo</div>
+                  <div class="song">Luces de neón</div>
+                  <div class="artist">Isla Norte</div>
+                  <div class="bar"><i id="prog"></i></div>
+                  <div class="times"><span id="ptime">1:12</span><span>3:48</span></div>
+                  <div class="transport">
+                    <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+                    <svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+                    <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+                  </div>
+                </div>
+                <div class="eq" id="eq"></div>
+              </div>
+
+              <!-- ai -->
+              <div class="pane" id="p2">
+                <div class="card" style="left: 0">
+                  <h3>Claude Code <span class="badge"><i></i>Activo</span></h3>
+                  <div class="label" style="margin-top: 22px">Tokens hoy</div>
+                  <div class="tokens px" id="tk1">0</div>
+                  <div class="lim"><span>Límite 5 h</span><b id="c1a">0%</b></div>
+                  <div class="lbar"><i id="b1a"></i></div>
+                  <div class="lim"><span>Límite 7 d</span><b id="c1b">0%</b></div>
+                  <div class="lbar"><i id="b1b"></i></div>
+                </div>
+                <div class="card" style="left: 665px">
+                  <h3>Codex <span class="badge"><i></i>Activo</span></h3>
+                  <div class="label" style="margin-top: 22px">Tokens hoy</div>
+                  <div class="tokens px" id="tk2">0</div>
+                  <div class="lim"><span>Límite 5 h</span><b id="c2a">0%</b></div>
+                  <div class="lbar"><i id="b2a"></i></div>
+                  <div class="lim"><span>Límite semanal</span><b id="c2b">0%</b></div>
+                  <div class="lbar"><i id="b2b"></i></div>
+                </div>
+              </div>
+
+              <!-- alerts -->
+              <div class="pane" id="p3">
+                <div class="notif" id="n0" style="top: 0"><div class="ic" style="background: #ff8904">C</div><div class="tx"><div class="t1">Claude Code</div><div class="t2">Terminado: refactor del parser</div></div><div class="when">ahora</div></div>
+                <div class="notif" id="n1" style="top: 148px"><div class="ic" style="background: #e4e4e7">X</div><div class="tx"><div class="t1">Codex</div><div class="t2">Esperando tu respuesta</div></div><div class="when">1 min</div></div>
+                <div class="notif" id="n2" style="top: 296px"><div class="ic" style="background: #a684ff">G</div><div class="tx"><div class="t1">GitHub</div><div class="t2">Pull request aprobada</div></div><div class="when">5 min</div></div>
+                <div class="label heat-label">Contribuciones</div>
+                <div class="heat" id="heat"></div>
+              </div>
+
+              <!-- clipboard -->
+              <div class="pane" id="p4">
+                <div class="clip-head"><div class="label">Historial</div><div class="btn" style="font-size: 26px; padding: 8px 20px">Vaciar</div></div>
+                <div class="row" id="r0" style="top: 70px; opacity: 0">github.com/hectorolisan/dynamic-island<span class="kind">Texto</span></div>
+                <div class="row" id="r1" style="top: 70px"><span class="mono"><em>fn</em> main() { println!(<s>"hola, isla"</s>); }</span><span class="kind">Código</span></div>
+                <div class="row" id="r2" style="top: 174px"><i class="thumb"></i>Captura 1920×1080<span class="kind">Imagen</span></div>
+                <div class="row" id="r3" style="top: 278px">Reunión con el equipo a las 17:30<span class="kind">Texto</span></div>
+              </div>
+
+              <!-- system -->
+              <div class="pane" id="p5"></div>
+            </div>
+          </div>
+
+          <svg id="cursor" class="abs" viewBox="0 0 30 44"><path d="M2 2 L2 36 L11 28 L17 42 L23 39 L17 26 L29 26 Z" fill="#000" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>
+
+          <div id="headline" class="abs"><span>Siempre</span> <span>encima.</span> <span>Nunca</span> <span>en</span> <span>medio.</span></div>
+
+          <div class="caption" id="k0"><b>01</b>Hora, fecha y pomodoro de un vistazo.</div>
+          <div class="caption" id="k1"><b>02</b>Lo que suena, sin cambiar de ventana.</div>
+          <div class="caption" id="k2"><b>03</b>Tu consumo de Claude Code y Codex, en vivo.</div>
+          <div class="caption" id="k3"><b>04</b>Te avisa cuando tu agente termina.</div>
+          <div class="caption" id="k4"><b>05</b>Historial de texto, código e imágenes.</div>
+          <div class="caption" id="k5"><b>06</b>CPU, memoria, GPU y batería.</div>
+        </section>
+
+        <!-- S4: spec slam -->
+        <section id="s4" class="scene clip" data-start="20" data-duration="4" data-track-index="2">
+          <div class="slam" id="sl0">Rust.</div>
+          <div class="slam" id="sl1">Nativo.</div>
+          <div class="slam" id="sl2">Ligero.</div>
+          <div class="slam" id="sl3">Open source.</div>
+          <div id="oswrap">
+            <div id="os">Windows <span>·</span> macOS <span>·</span> Linux</div>
+            <div class="keys">
+              <div class="key" id="key0">Ctrl</div><div class="plus">+</div>
+              <div class="key" id="key1">Alt</div><div class="plus">+</div>
+              <div class="key" id="key2" style="min-width: 360px">Espacio</div>
+            </div>
+            <div id="keycap">Atajos globales</div>
+          </div>
+        </section>
+
+        <!-- S5: outro -->
+        <section id="s5" class="scene clip" data-start="24" data-duration="6" data-track-index="3">
+          <div class="yellow-bg" id="bg5"></div>
+          <div id="mini" style="opacity: 0"><span class="px">16:06</span></div>
+          <div id="pill2" class="center"><span class="px" id="pt1">16:06</span><i class="sep"></i><span class="px" id="pt2">25:00</span></div>
+          <div id="headline2" class="abs">Tu isla. Tu color.</div>
+          <div id="logogrp" class="abs" style="inset: 0">
+            <div id="logo" class="px"></div>
+            <div id="sub">Gratis y open source para Windows, macOS y Linux.</div>
+            <div id="url" class="mono">github.com/hectorolisan/<span>dynamic-island</span></div>
+          </div>
+        </section>
+      </div>
+
+      <div id="vignette" class="clip" data-start="0" data-duration="30" data-track-index="4"></div>
+      <div id="flash" class="clip" data-start="0" data-duration="30" data-track-index="5"></div>
+      <div id="fade" class="clip" data-start="0" data-duration="30" data-track-index="6"></div>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      const $ = (s) => document.querySelector(s);
+      const $$ = (s) => [...document.querySelectorAll(s)];
+
+      // deterministic PRNG
+      let seed = 20261208;
+      const rnd = () => {
+        seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      const dots = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+
+      function count(el, to, t, dur, fmt, steps = 18) {
+        for (let k = 1; k <= steps; k++) {
+          const p = k / steps;
+          tl.set(el, { innerText: fmt(to * (1 - (1 - p) ** 3)) }, t + dur * p);
+        }
+      }
+
+      function flash(t, o = 0.85, d = 0.35) {
+        tl.fromTo("#flash", { opacity: o }, { opacity: 0, duration: d, ease: "power2.out", immediateRender: false }, t);
+      }
+
+      function shake(t, dur, amp) {
+        const steps = Math.round(dur / 0.04);
+        for (let k = 0; k < steps; k++) {
+          const a = amp * (1 - k / steps);
+          tl.to("#cam", { x: (rnd() * 2 - 1) * a, y: (rnd() * 2 - 1) * a, duration: 0.04, ease: "none" }, t + k * 0.04);
+        }
+        tl.to("#cam", { x: 0, y: 0, duration: 0.04 }, t + dur);
+      }
+
+      function typeLine(el, parts, t0, t1) {
+        const chars = [];
+        for (const [text, cls] of parts) {
+          for (const c of text) {
+            const s = document.createElement("span");
+            s.className = "ch" + (cls ? " " + cls : "");
+            s.textContent = c;
+            el.appendChild(s);
+            chars.push(s);
+          }
+        }
+        chars.forEach((c, k) => tl.set(c, { display: "inline" }, t0 + ((t1 - t0) * k) / chars.length));
+        return chars;
+      }
+
+      // ---------------- S1: cold open (0–4) ----------------
+      typeLine($("#l1"), [["Tu escritorio", ""]], 0.5, 1.3);
+      typeLine($("#l2"), [["merece una ", ""], ["isla", "px"], [".", ""]], 1.7, 2.9);
+      const caret = document.createElement("i");
+      caret.className = "caret";
+      $("#l2").appendChild(caret);
+      for (let t = 0; t < 3.2; t += 0.25) tl.set(caret, { opacity: t >= 1.7 && t <= 2.9 ? 1 : Math.round(t / 0.25) % 2 }, t);
+      tl.fromTo(".s1-lines", { scale: 1.08 }, { scale: 1, duration: 3.2, ease: "power1.out" }, 0);
+      tl.fromTo("#l2 .px", { textShadow: "0 0 0 rgba(250,204,21,0)" }, { textShadow: "0 0 40px rgba(250,204,21,.9)", duration: 0.4 }, 2.6);
+      // glitch
+      for (let t = 3.15; t < 3.6; t += 0.05) {
+        const dx = (rnd() * 2 - 1) * 18;
+        tl.set(".s1-lines", { x: dx, skewX: (rnd() * 2 - 1) * 8, textShadow: `${dx * 0.6}px 0 #ff2a6d, ${-dx * 0.6}px 0 #00d3f2` }, t);
+      }
+      tl.set(".s1-lines", { x: 0, skewX: 0, textShadow: "none" }, 3.6);
+      // CRT off into a dot
+      tl.to(".s1-lines", { scaleY: 0.012, scaleX: 1.15, duration: 0.14, ease: "power4.in" }, 3.6);
+      tl.to(".s1-lines", { scaleX: 0, duration: 0.12, ease: "power3.in" }, 3.74);
+      tl.fromTo("#dot", { opacity: 0, scale: 0 }, { opacity: 1, scale: 1, duration: 0.1 }, 3.82);
+      tl.to("#dot", { scale: 1.6, duration: 0.12, ease: "power2.in" }, 3.88);
+
+      // ---------------- S2: pill (4–8) ----------------
+      gsap.set("#island, #pill2", { xPercent: -50, yPercent: -50 });
+      tl.fromTo("#s2", { clipPath: "circle(0% at 50% 50%)" }, { clipPath: "circle(80% at 50% 50%)", duration: 0.6, ease: "expo.out" }, 4.0);
+      tl.fromTo("#bg2", { x: 0, y: 0 }, { x: -56 * 6, y: -56 * 2, duration: 16, ease: "none" }, 4.0);
+      flash(4.0, 0.6);
+      tl.fromTo("#island", { y: -760, scaleX: 0.7, scaleY: 1.3 }, { y: 0, scaleX: 1, scaleY: 1, duration: 0.55, ease: "power3.in" }, 4.0);
+      tl.to("#island", { scaleX: 1.22, scaleY: 0.72, duration: 0.07, ease: "power2.out" }, 4.55);
+      tl.to("#island", { scaleX: 1, scaleY: 1, duration: 0.7, ease: "elastic.out(1.1, 0.35)" }, 4.62);
+      shake(4.55, 0.25, 14);
+      tl.fromTo("#headline span", { y: 70, opacity: 0, rotate: 6 }, { y: 0, opacity: 1, rotate: 0, duration: 0.5, ease: "back.out(2)", stagger: 0.12 }, 5.0);
+      tl.fromTo("#cursor", { x: 1560, y: 1000, opacity: 0 }, { x: 1110, y: 560, opacity: 1, duration: 1.3, ease: "power3.inOut" }, 6.0);
+      tl.to("#cursor", { x: 1080, y: 545, duration: 0.6, ease: "power1.inOut" }, 7.3);
+      tl.to("#headline span", { y: -40, opacity: 0, duration: 0.3, ease: "power2.in", stagger: 0.04 }, 7.25);
+      tl.to("#island", { scale: 1.12, boxShadow: "0 40px 120px rgba(0,0,0,.6), 0 0 0 3px #fff inset", duration: 0.5, ease: "power2.in" }, 7.4);
+      tl.to("#island", { scaleX: 1.2, scaleY: 0.85, duration: 0.1, ease: "power2.in" }, 7.9);
+
+      // ---------------- S2: drop, expanded island (8–20) ----------------
+      tl.to("#pillContent", { opacity: 0, scale: 0.6, duration: 0.1 }, 7.95);
+      tl.to("#island", { width: 1360, height: 690, borderRadius: 44, scaleX: 1, scaleY: 1, y: -30, duration: 0.55, ease: "expo.out", boxShadow: "0 60px 140px rgba(0,0,0,.55), 0 0 0 1px #222 inset" }, 8.0);
+      tl.to("#cursor", { opacity: 0, scale: 0.5, duration: 0.15 }, 8.0);
+      tl.to("#panel", { opacity: 1, duration: 0.3 }, 8.2);
+      flash(8.0, 0.9, 0.45);
+      shake(8.0, 0.45, 26);
+      tl.to("#island", { scale: 1.03, duration: 11.2, ease: "none" }, 8.5);
+
+      const TAB_X = [0, 198, 396, 594, 792, 1030];
+      const TAB_W = [190, 190, 190, 190, 230, 190];
+      for (let i = 0; i < 6; i++) {
+        const t = 8 + i * 2;
+        const pane = "#p" + i;
+        tl.fromTo(pane, { opacity: 0, x: 80, filter: "blur(14px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.45, ease: "expo.out", immediateRender: i === 0 }, i === 0 ? 8.25 : t);
+        tl.to("#tabhl", { x: TAB_X[i], width: TAB_W[i], duration: 0.4, ease: "expo.out" }, t - 0.05);
+        tl.set("#t" + i, { color: "#ffffff" }, t);
+        tl.fromTo("#k" + i, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.4, ease: "back.out(2)", immediateRender: false }, t + 0.1);
+        tl.fromTo("#w" + i, { opacity: 0, x: 200 }, { opacity: 1, x: -260, duration: 2.2, ease: "none", immediateRender: false }, t);
+        if (i < 5) {
+          tl.to(pane, { opacity: 0, x: -80, filter: "blur(14px)", duration: 0.2, ease: "power2.in" }, t + 1.85);
+          tl.set("#t" + i, { color: "#a1a1aa" }, t + 2);
+          tl.to("#k" + i, { opacity: 0, y: -30, duration: 0.18 }, t + 1.85);
+          tl.set("#w" + i, { opacity: 0 }, t + 2);
+          tl.fromTo("#panel", { scale: 0.985 }, { scale: 1, duration: 0.35, ease: "back.out(3)", immediateRender: false }, t + 2);
+        }
+      }
+      // beat pulse of the background dots on kicks
+      for (let t = 8; t < 20; t += 0.5) tl.fromTo("#bg2", { scale: 1.015 }, { scale: 1, duration: 0.3, ease: "power2.out", immediateRender: false }, t);
+
+      // clock pane: pomodoro starts and fast-forwards
+      tl.fromTo("#startBtn", { scale: 1 }, { scale: 0.9, duration: 0.08, yoyo: true, repeat: 1, immediateRender: false }, 8.9);
+      tl.set("#startBtn", { innerText: "Pausa" }, 9.0);
+      for (let k = 1; k <= 9; k++) {
+        const s = 1500 - k;
+        tl.set("#pomo", { innerText: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` }, 9.0 + k * 0.1);
+      }
+
+      // media pane
+      tl.fromTo("#prog", { width: "32%" }, { width: "41%", duration: 2, ease: "none" }, 10);
+      tl.fromTo("#disc", { rotate: 0 }, { rotate: 360, duration: 2, ease: "none" }, 10);
+      tl.set("#ptime", { innerText: "1:13" }, 10.6);
+      tl.set("#ptime", { innerText: "1:14" }, 11.6);
+      const eq = $("#eq");
+      for (let b = 0; b < 40; b++) eq.appendChild(document.createElement("i"));
+      const bars = [...eq.children];
+      for (let t = 9.8; t < 12; t += 0.125) {
+        const onBeat = Math.abs((t * 2) % 1) < 0.01;
+        bars.forEach((bar, k) => {
+          const shape = 0.35 + 0.65 * Math.sin((k / bars.length) * Math.PI);
+          tl.to(bar, { scaleY: Math.max(0.08, shape * (onBeat ? 0.75 + rnd() * 0.25 : 0.2 + rnd() * 0.5)), duration: 0.12, ease: "power2.out" }, t);
+        });
+      }
+
+      // ai pane
+      count("#tk1", 1284391, 12.1, 1.2, dots);
+      count("#tk2", 532118, 12.2, 1.2, dots);
+      [["#b1a", "#c1a", 42], ["#b1b", "#c1b", 18], ["#b2a", "#c2a", 27], ["#b2b", "#c2b", 61]].forEach(([b, c, v], k) => {
+        tl.fromTo(b, { width: "0%" }, { width: v + "%", duration: 1, ease: "expo.out" }, 12.3 + k * 0.1);
+        count(c, v, 12.3 + k * 0.1, 1, (n) => Math.round(n) + "%", 12);
+      });
+
+      // alerts pane
+      ["#n0", "#n1", "#n2"].forEach((n, k) => {
+        tl.fromTo(n, { opacity: 0, x: -120, scale: 0.9 }, { opacity: 1, x: 0, scale: 1, duration: 0.45, ease: "back.out(1.8)" }, 14.1 + k * 0.22);
+      });
+      tl.fromTo("#n0", { boxShadow: "0 0 0 0 rgba(255,137,4,0)" }, { boxShadow: "0 0 0 3px rgba(255,137,4,1)", duration: 0.15, yoyo: true, repeat: 3, immediateRender: false }, 14.55);
+      const heat = $("#heat");
+      const LEVELS = ["#1a1a1a", "#0e4429", "#006d32", "#26a641", "#39d353"];
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 18; c++) {
+          const cell = document.createElement("i");
+          cell.style.gridRow = r + 1;
+          cell.style.gridColumn = c + 1;
+          heat.appendChild(cell);
+          const lv = Math.min(4, Math.floor(rnd() ** 1.3 * 5));
+          tl.fromTo(cell, { scale: 0.2, backgroundColor: "#1a1a1a" }, { scale: 1, backgroundColor: LEVELS[lv], duration: 0.25, ease: "back.out(3)", immediateRender: false }, 14.05 + (r + c) * 0.035);
+        }
+      }
+
+      // clipboard pane: new entry pushes the list down
+      ["#r1", "#r2", "#r3"].forEach((r) => tl.to(r, { y: 104, duration: 0.35, ease: "expo.out" }, 16.95));
+      tl.fromTo("#r0", { opacity: 0, scale: 0.85, borderColor: "#facc15" }, { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(2.5)", immediateRender: false }, 17.0);
+      tl.to("#r0", { borderColor: "#222222", duration: 0.8 }, 17.5);
+
+      // system pane: ring gauges
+      const GAUGES = [["CPU", 34, "#00d3f2"], ["Memoria", 61, "#a684ff"], ["GPU", 22, "#fb64b6"], ["Batería", 87, "#05df72"]];
+      const C = 2 * Math.PI * 110;
+      const p5 = $("#p5");
+      GAUGES.forEach(([name, v, col], k) => {
+        const g = document.createElement("div");
+        g.className = "gauge";
+        g.style.left = 40 + k * 320 + "px";
+        g.innerHTML = `<svg viewBox="0 0 260 260"><circle cx="130" cy="130" r="110" fill="none" stroke="#222" stroke-width="20"/><circle class="arc" cx="130" cy="130" r="110" fill="none" stroke="${col}" stroke-width="20" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" transform="rotate(-90 130 130)"/></svg><div class="val px">0%</div><div class="label">${name}</div>`;
+        p5.appendChild(g);
+        tl.fromTo(g.querySelector(".arc"), { strokeDashoffset: C }, { strokeDashoffset: C * (1 - v / 100), duration: 1.1, ease: "expo.out" }, 18.15 + k * 0.1);
+        count(g.querySelector(".val"), v, 18.15 + k * 0.1, 1.1, (n) => Math.round(n) + "%", 14);
+      });
+
+      // panel exits into the slam
+      tl.to("#island", { scale: 0.2, rotate: -8, opacity: 0, duration: 0.3, ease: "power3.in" }, 19.75);
+
+      // ---------------- S4: spec slam (20–24) ----------------
+      const SLAMS = ["#sl0", "#sl1", "#sl2", "#sl3"];
+      SLAMS.forEach((s, k) => {
+        const t = 20 + k * 0.5;
+        const dark = k % 2 === 0;
+        tl.set("#s4", { backgroundColor: dark ? "#000" : "#facc15" }, t);
+        tl.set(s, { color: dark ? "#facc15" : "#000" }, t);
+        tl.fromTo(s, { opacity: 0, scale: 1.9, filter: "blur(24px)" }, { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.2, ease: "expo.out", immediateRender: false }, t);
+        tl.to(s, { scale: 1.06, duration: 0.3, ease: "none" }, t + 0.2);
+        tl.set(s, { opacity: 0 }, t + 0.5);
+        shake(t, 0.18, 18);
+      });
+      tl.set("#s4", { backgroundColor: "#000" }, 22);
+      tl.set("#oswrap", { opacity: 1 }, 22);
+      tl.fromTo("#os", { scale: 1.6, opacity: 0, filter: "blur(20px)" }, { scale: 1, opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "expo.out", immediateRender: false }, 22);
+      flash(22, 0.5);
+      shake(22, 0.3, 20);
+      ["#key0", "#key1", "#key2"].forEach((k, i) => {
+        tl.fromTo(k, { opacity: 0, y: -90, rotate: -6 }, { opacity: 1, y: 0, rotate: 0, duration: 0.25, ease: "back.out(2.2)", immediateRender: false }, 22.75 + i * 0.25);
+      });
+      tl.to(".key", { y: 12, boxShadow: "0 2px 0 #a1a1aa", backgroundColor: "#facc15", duration: 0.07 }, 23.45);
+      tl.to(".key", { y: 0, boxShadow: "0 14px 0 #a1a1aa", duration: 0.15 }, 23.55);
+      tl.fromTo("#keycap", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.3, immediateRender: false }, 23.3);
+      tl.to("#oswrap", { scale: 3, opacity: 0, duration: 0.3, ease: "power3.in" }, 23.7);
+
+      // ---------------- S5: outro (24–30) ----------------
+      flash(24, 0.8);
+      tl.fromTo("#bg5", { scale: 1.3 }, { scale: 1, duration: 1.2, ease: "expo.out" }, 24);
+      tl.fromTo("#bg5", { x: 0 }, { x: -56 * 3, duration: 6, ease: "none" }, 24);
+      tl.fromTo("#pill2", { scale: 0, rotate: -12 }, { scale: 1.6, rotate: 0, duration: 0.8, ease: "elastic.out(1, 0.45)" }, 24.05);
+      tl.fromTo("#headline2", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.45, ease: "back.out(2)", immediateRender: false }, 24.35);
+      // accent cycle: 17 accents of the app
+      const ACCENTS = ["#ff6467", "#ff8904", "#ffb900", "#fdc700", "#9ae600", "#05df72", "#00d492", "#00d5be", "#00d3f2", "#00bcff", "#51a2ff", "#7c86ff", "#a684ff", "#c27aff", "#ed6aff", "#fb64b6", "#ff637e"];
+      ACCENTS.forEach((c, k) => {
+        const t = 24.4 + k * 0.135;
+        tl.set("#pt1, #pt2", { color: c }, t);
+        tl.set("#pill2", { boxShadow: `0 0 0 4px ${c}, 0 30px 80px ${c}88` }, t);
+        tl.fromTo("#pill2", { scale: 1.68 }, { scale: 1.6, duration: 0.12, immediateRender: false }, t);
+      });
+      tl.to("#pill2", { scaleX: 1.9, scaleY: 1.25, duration: 0.12, ease: "power2.in" }, 26.6);
+      tl.to("#pill2", { y: -900, scaleX: 1.2, scaleY: 2, duration: 0.28, ease: "power3.in" }, 26.72);
+      tl.to("#headline2", { opacity: 0, y: -40, duration: 0.25 }, 26.7);
+
+      const logo = $("#logo");
+      for (const c of "Dynamic Island") {
+        const s = document.createElement("span");
+        s.textContent = c === " " ? " " : c;
+        logo.appendChild(s);
+      }
+      tl.fromTo("#logo span", { opacity: 0, y: 180, scale: 1.6, filter: "blur(16px)" }, { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 0.45, ease: "expo.out", stagger: 0.025, immediateRender: false }, 26.95);
+      flash(27, 0.9, 0.5);
+      shake(27, 0.5, 30);
+      tl.fromTo("#mini", { opacity: 0, y: -90, xPercent: -50 }, { opacity: 1, y: 0, xPercent: -50, duration: 0.6, ease: "elastic.out(1, 0.5)", immediateRender: false }, 27.4);
+      tl.fromTo("#sub", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "expo.out", immediateRender: false }, 27.55);
+      tl.fromTo("#url", { opacity: 0, y: 30, xPercent: -50, scale: 0.9 }, { opacity: 1, y: 0, xPercent: -50, scale: 1, duration: 0.5, ease: "back.out(2)", immediateRender: false }, 27.85);
+      tl.fromTo("#logogrp", { scale: 1 }, { scale: 1.04, duration: 3, ease: "none", immediateRender: false }, 27);
+      tl.to("#fade", { opacity: 1, duration: 0.6, ease: "power1.in" }, 29.4);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
