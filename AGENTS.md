@@ -66,7 +66,9 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   (`CODEX_HOME`) every 30 s, files touched in the last 8 days only, re-parsing a file only when its mtime changes.
   Claude lines repeat per content block: dedupe by `message.id:requestId`. Tokens include cache reads/writes.
   Codex `token_count` events give per-turn tokens and `rate_limits` (5 h / weekly). An agent is "Activo" when a log
-  changed in the last 2 min. Claude limits are not in local logs: `hook statusline` (Claude Code `statusLine` command) writes `rate_limits` to
+  changed in the last 2 min. Claude limits are not in local logs: `src/claude_api.rs` fetches them when the AI tab opens (a poller with a 24 h
+  period, woken by `set_active`) from `api.anthropic.com/api/oauth/usage` with the CLI login in `.credentials.json`,
+  refreshing at `platform.claude.com/v1/oauth/token` and writing the rotated tokens back. Fallback: `hook statusline` (Claude Code `statusLine` command) writes `rate_limits` to
   `<data_dir>/claude-limits.json`; expired windows are dropped. Agents not installed are hidden.
 - `src/notify.rs`: `main` handles `dynamic-island hook claude|codex` before opening any window: it parses the
   Claude hook stdin (`Stop`, `Notification`), the Codex `notify` argument or `hook notify --title --body --kind` and appends an `Event` to

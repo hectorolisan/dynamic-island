@@ -342,22 +342,33 @@ fn sampler() -> impl FnMut() -> Usage {
 
 pub struct Ai {
     data: Shared<Usage>,
+    claude_limits: Shared<Option<Limits>>,
 }
 
 impl Ai {
     pub fn new(ctx: &egui::Context) -> Self {
+        // Long period: in practice it only fetches when the tab opens.
+        let claude_limits = poll::spawn(ctx, Duration::from_secs(24 * 3600), false, || {
+            let agent = crate::github::agent();
+            move || crate::claude_api::fetch(&agent)
+        });
         Self {
             data: poll::spawn(ctx, Duration::from_secs(30), false, sampler),
+            claude_limits,
         }
     }
 
     /// Samples only while its tab is on screen.
     pub fn set_visible(&self, on: bool) {
         self.data.set_active(on);
+        self.claude_limits.set_active(on);
     }
 
     pub fn ui(&self, ui: &mut egui::Ui, p: &Palette) {
-        let usage = self.data.get();
+        let mut usage = self.data.get();
+        if let Some(l) = self.claude_limits.get().and_then(|l| l.current(Utc::now().timestamp())) {
+            usage.claude.limits = Some(l);
+        }
         let agents: Vec<_> = [(Agent::Claude, &usage.claude), (Agent::Codex, &usage.codex)]
             .into_iter()
             .filter(|(_, u)| u.found)
@@ -441,8 +452,8 @@ fn agent_card(ui: &mut egui::Ui, p: &Palette, agent: Agent, u: &AgentUsage) {
                 }
                 None if agent == Agent::Claude => {
                     let hint = t(
-                        "Límites: añade la statusline (ver README)",
-                        "Limits: add the status line (see README)",
+                        "Límites: inicia sesión en Claude Code (ver README)",
+                        "Limits: sign in to Claude Code (see README)",
                     );
                     ui.label(RichText::new(hint).small().color(p.muted));
                 }
