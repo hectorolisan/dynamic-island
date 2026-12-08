@@ -241,7 +241,7 @@ pub struct Notifications {
 impl Notifications {
     pub fn new(ctx: &egui::Context) -> Self {
         Self {
-            data: poll::spawn(ctx, Duration::from_secs(2), sampler),
+            data: poll::spawn(ctx, Duration::from_secs(2), true, sampler),
             seen: None,
             toast: None,
             show_setup: false,

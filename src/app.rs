@@ -242,6 +242,10 @@ impl eframe::App for IslandApp {
         self.place_window(&ctx);
         self.clock.update(&ctx);
         self.notifications.update(&ctx);
+        let showing = |tab| self.expanded && !self.settings && self.tab == tab;
+        self.stats.set_visible(showing(Tab::Stats));
+        self.ai.set_visible(showing(Tab::Ai));
+        self.media.set_visible(showing(Tab::Media));
         let p = theme::palette(ctx.theme());
         let (radius, margin) = if self.expanded {
             (18, egui::Margin::symmetric(14, 10))

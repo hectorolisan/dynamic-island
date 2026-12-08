@@ -1,33 +1,85 @@
 use eframe::egui;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::Thread;
 use std::time::Duration;
 
-/// Latest value produced by a background poller.
-pub struct Shared<T>(Arc<Mutex<T>>);
+/// Latest value produced by a background poller, plus a switch to pause it.
+pub struct Shared<T> {
+    slot: Arc<Mutex<T>>,
+    active: Arc<AtomicBool>,
+    thread: Thread,
+}
 
 impl<T: Clone> Shared<T> {
     pub fn get(&self) -> T {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.slot.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Paused pollers sample nothing; resuming wakes the thread for a fresh value at once.
+    pub fn set_active(&self, on: bool) {
+        if !self.active.swap(on, Ordering::Relaxed) && on {
+            self.thread.unpark();
+        }
     }
 }
 
 /// Builds a sampler on its own thread (OS handles may not be `Send`), runs it every `every`
-/// and repaints when a value lands.
+/// while active and repaints when a value lands.
 pub fn spawn<T: Default + Send + 'static, F: FnMut() -> T>(
     ctx: &egui::Context,
     every: Duration,
+    active: bool,
     make: impl FnOnce() -> F + Send + 'static,
 ) -> Shared<T> {
     let slot = Arc::new(Mutex::new(T::default()));
-    let (out, ctx) = (slot.clone(), ctx.clone());
-    std::thread::spawn(move || {
+    let active = Arc::new(AtomicBool::new(active));
+    let (out, on, ctx) = (slot.clone(), active.clone(), ctx.clone());
+    let handle = std::thread::spawn(move || {
         let mut f = make();
         loop {
-            let value = f();
-            *out.lock().unwrap_or_else(PoisonError::into_inner) = value;
-            ctx.request_repaint();
-            std::thread::sleep(every);
+            if on.load(Ordering::Relaxed) {
+                let value = f();
+                *out.lock().unwrap_or_else(PoisonError::into_inner) = value;
+                ctx.request_repaint();
+            }
+            std::thread::park_timeout(every);
         }
     });
-    Shared(slot)
+    Shared {
+        slot,
+        active,
+        thread: handle.thread().clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+    use std::time::Instant;
+
+    fn wait_until(cond: impl Fn() -> bool) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(2) {
+            if cond() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        false
+    }
+
+    #[test]
+    fn paused_poller_samples_nothing_until_resumed() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        let shared = spawn(&egui::Context::default(), Duration::from_secs(60), false, move || {
+            move || counter.fetch_add(1, Ordering::Relaxed) + 1
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(calls.load(Ordering::Relaxed), 0);
+        shared.set_active(true);
+        assert!(wait_until(|| shared.get() == 1), "resume must sample immediately");
+    }
 }

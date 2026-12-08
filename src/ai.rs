@@ -346,8 +346,13 @@ pub struct Ai {
 impl Ai {
     pub fn new(ctx: &egui::Context) -> Self {
         Self {
-            data: poll::spawn(ctx, Duration::from_secs(30), sampler),
+            data: poll::spawn(ctx, Duration::from_secs(30), false, sampler),
         }
+    }
+
+    /// Samples only while its tab is on screen.
+    pub fn set_visible(&self, on: bool) {
+        self.data.set_active(on);
     }
 
     pub fn ui(&self, ui: &mut egui::Ui, p: &Palette) {
