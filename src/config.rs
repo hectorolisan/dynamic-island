@@ -41,10 +41,28 @@ pub fn parse(text: &str) -> Config {
 }
 
 pub fn load() -> Config {
-    config_path()
-        .and_then(|p| std::fs::read_to_string(p).ok())
+    let path = config_path();
+    if let Some(p) = &path {
+        restrict_file(p);
+    }
+    path.and_then(|p| std::fs::read_to_string(p).ok())
         .map(|t| parse(&t))
         .unwrap_or_default()
+}
+
+/// `config.toml` may hold a GitHub token: drop group/other access on Unix.
+fn restrict_file(path: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(path)
+            && meta.permissions().mode() & 0o077 != 0
+        {
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(meta.permissions().mode() & 0o700));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
 }
 
 /// UI choices written by the app itself (`state.toml` in the data dir), kept apart from the user's config.
@@ -95,6 +113,18 @@ mod tests {
             assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
         }
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn config_file_is_user_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let file = std::env::temp_dir().join(format!("di-config-{}.toml", std::process::id()));
+        std::fs::write(&file, "").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        restrict_file(&file);
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        let _ = std::fs::remove_file(file);
     }
 
     #[test]

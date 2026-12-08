@@ -76,7 +76,7 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
 - `src/github.rs`: `ureq` with native TLS + platform verifier (no bundled crypto). Token: `config.toml` →
   `GITHUB_TOKEN` → `gh auth token` (spawned with `CREATE_NO_WINDOW` on Windows). Polled every 120 s:
   `/notifications` and the GraphQL contribution calendar.
-- `src/config.rs`: `directories::ProjectDirs` (`dev.hectorolisan.dynamic-island`) for `config.toml` and data.
+- `src/config.rs`: `directories::ProjectDirs` (`dev.hectorolisan.dynamic-island`) for `config.toml` and data. On Unix `load` drops group/other access to `config.toml` (it may hold a token).
 - `src/system.rs`: `auto-launch` registers the binary at login. `init_autostart` enables it once on the first
   release run (marker file in the data dir, never in debug builds); the "Inicio" checkbox in the expanded header
   toggles it afterwards. Tray (`tray-icon`; on Linux the `ksni` backend, StatusNotifierItem over D-Bus, keeps GTK out) sends `Action`s through a
