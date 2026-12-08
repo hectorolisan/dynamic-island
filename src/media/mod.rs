@@ -33,6 +33,7 @@ pub enum Command {
 }
 
 /// Friendly player name from a Windows AUMID, MPRIS identity or bundle name.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub fn app_name(id: &str) -> String {
     let lower = id.to_lowercase();
     let known = [

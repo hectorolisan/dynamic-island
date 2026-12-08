@@ -1,4 +1,4 @@
-use super::{Command, NowPlaying};
+use super::{Command, NowPlaying, app_name};
 use mpris::{PlaybackStatus, PlayerFinder};
 
 pub fn sampler() -> impl FnMut() -> Option<NowPlaying> {
@@ -9,7 +9,7 @@ pub fn sampler() -> impl FnMut() -> Option<NowPlaying> {
         Some(NowPlaying {
             title: meta.title().unwrap_or_default().to_owned(),
             artist: meta.artists().map(|a| a.join(", ")).unwrap_or_default(),
-            app: player.identity().to_owned(),
+            app: app_name(player.identity()),
             playing: player.get_playback_status().ok() == Some(PlaybackStatus::Playing),
         })
     }
