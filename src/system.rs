@@ -39,6 +39,7 @@ pub fn init_autostart() {
 }
 
 /// White capsule on transparent background, `w`x`h` RGBA.
+#[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
 pub fn pill_icon(w: u32, h: u32) -> Vec<u8> {
     let r = h as f32 * 0.3;
     let (cy, left, right) = (h as f32 / 2.0, r + 1.0, w as f32 - r - 1.0);
