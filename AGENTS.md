@@ -20,6 +20,8 @@ notifications, clipboard and system stats. Visible text is in Spanish; code, doc
 On Windows build from PowerShell: Git Bash's `/usr/bin/link` shadows MSVC `link.exe`.
 
 CI: `.github/workflows/ci.yml` runs fmt, clippy and tests on Ubuntu, Windows and macOS on push to `main` and PRs.
+`.github/workflows/release.yml` creates a GitHub release for each `v*` tag and uploads the three release binaries
+(`gh release`, no third-party actions).
 Actions are pinned to commit SHAs with a version comment. No Dependabot: dependencies are updated by hand.
 
 ## Architecture

@@ -16,6 +16,12 @@ Lightweight dynamic island for the desktop (Windows, macOS and Linux): clock, po
 
 ![cover](./public/cover.webp)
 
+## Install
+
+Download the binary for your OS from [Releases](https://github.com/hectorolisan/dynamic-island/releases) (built for
+each `v*` tag by `.github/workflows/release.yml`), or build it with `cargo install --path . --locked`. The first run
+registers it to start with the system.
+
 ## Agent notifications
 
 The island shows when Claude Code or Codex finishes or waits for you. Open **Avisos → Configurar agentes** to copy the
@@ -33,7 +39,7 @@ snippets with the right binary path, or add them by hand:
 Notifications and the contribution heatmap use, in order: `github_token` in `config.toml`, the `GITHUB_TOKEN`
 environment variable or the GitHub CLI (`gh auth token`). `config.toml` lives in the OS config dir
 (`%APPDATA%\hectorolisan\dynamic-island\config`, `~/Library/Application Support/dev.hectorolisan.dynamic-island`,
-`~/.config/dynamic-island`).
+`~/.config/dynamic-island`); see `config.example.toml`.
 
 ## Project Structure
 
