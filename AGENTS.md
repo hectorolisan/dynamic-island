@@ -57,7 +57,8 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   `<data_dir>/claude-limits.json`; expired windows are dropped. Agents not installed are hidden.
 - `src/notify.rs`: `main` handles `dynamic-island hook claude|codex` before opening any window: it parses the
   Claude hook stdin (`Stop`, `Notification`) or the Codex `notify` argument and appends an `Event` to
-  `<data_dir>/events.jsonl` (last 50 kept). Hooks always exit 0. The UI tails that file, merges GitHub
+  `<data_dir>/events.jsonl` with a single `O_APPEND` write (concurrent hooks never clobber each other); the app
+  compacts it to the last 50 on startup. Hooks always exit 0. The UI tails that file, merges GitHub
   notifications, shows an 8 s toast in the pill and requests user attention for new agent events.
 - `src/github.rs`: `ureq` with native TLS + platform verifier (no bundled crypto). Token: `config.toml` →
   `GITHUB_TOKEN` → `gh auth token` (spawned with `CREATE_NO_WINDOW` on Windows). Polled every 120 s:

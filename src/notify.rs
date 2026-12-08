@@ -116,24 +116,43 @@ pub fn events_path() -> PathBuf {
     config::data_dir().join("events.jsonl")
 }
 
+/// One `O_APPEND` write per event: concurrent hooks never drop each other's lines.
 fn append(path: &Path, event: &Event) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
-    let mut lines: Vec<String> = fs::read_to_string(path)
-        .unwrap_or_default()
-        .lines()
-        .map(str::to_owned)
-        .collect();
-    lines.push(serde_json::to_string(event)?);
-    let start = lines.len().saturating_sub(KEEP);
-    let mut f = OpenOptions::new().create(true).write(true).truncate(true).open(path)?;
-    writeln!(f, "{}", lines[start..].join("\n"))
+    let line = format!(
+        "{}
+",
+        serde_json::to_string(event)?
+    );
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?
+        .write_all(line.as_bytes())
+}
+
+/// Trims the log to the last `KEEP` events once it grows past `4 * KEEP`. Run by the app, not the hooks.
+fn compact(path: &Path) {
+    let Ok(text) = fs::read_to_string(path) else { return };
+    let lines: Vec<&str> = text.lines().collect();
+    if lines.len() > 4 * KEEP {
+        let _ = fs::write(
+            path,
+            lines[lines.len() - KEEP..].join(
+                "
+",
+            ) + "
+",
+        );
+    }
 }
 
 pub fn read_events(text: &str) -> Vec<Event> {
     let mut events: Vec<Event> = text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
     events.reverse();
+    events.truncate(KEEP);
     events
 }
 
@@ -183,6 +202,7 @@ pub struct Feed {
 
 fn sampler() -> impl FnMut() -> Feed {
     let path = events_path();
+    compact(&path);
     let mut modified: Option<SystemTime> = None;
     let mut agents = Vec::new();
     let mut gh = github::Client::new(config::load().github_token);
@@ -393,9 +413,15 @@ mod tests {
             append(&path, &e).unwrap();
         }
         let events = read_events(&fs::read_to_string(&path).unwrap());
-        let _ = fs::remove_dir_all(&dir);
         assert_eq!(events.len(), KEEP);
         assert_eq!(events[0].detail, (KEEP + 2).to_string());
+        for _ in 0..4 * KEEP {
+            append(&path, &events[0]).unwrap();
+        }
+        compact(&path);
+        let lines = fs::read_to_string(&path).unwrap().lines().count();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(lines, KEEP);
     }
 
     #[test]
