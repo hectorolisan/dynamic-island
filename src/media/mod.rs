@@ -65,14 +65,6 @@ pub fn parse_tabbed(s: &str) -> Option<NowPlaying> {
     })
 }
 
-pub fn line(np: &NowPlaying) -> String {
-    match (np.title.is_empty(), np.artist.is_empty()) {
-        (true, _) => String::new(),
-        (false, true) => np.title.clone(),
-        (false, false) => format!("{} — {}", np.title, np.artist),
-    }
-}
-
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 fn sampler() -> impl FnMut() -> Option<NowPlaying> {
     platform::sampler()
@@ -101,12 +93,6 @@ impl Media {
     pub fn new(ctx: &egui::Context) -> Self {
         Self {
             data: poll::spawn(ctx, Duration::from_secs(2), sampler),
-        }
-    }
-
-    pub fn compact(&self, ui: &mut egui::Ui, p: &Palette) {
-        if let Some(np) = self.data.get().filter(|np| np.playing) {
-            ui.add(egui::Label::new(RichText::new(format!("▶ {}", line(&np))).color(p.muted).small()).truncate());
         }
     }
 
@@ -159,17 +145,5 @@ mod tests {
         );
         assert!(!parse_tabbed("Song\tBand\tpaused\tMúsica").unwrap().playing);
         assert_eq!(parse_tabbed(""), None);
-    }
-
-    #[test]
-    fn line_joins_title_and_artist() {
-        let mut np = NowPlaying {
-            title: "Song".into(),
-            ..Default::default()
-        };
-        assert_eq!(line(&np), "Song");
-        np.artist = "Band".into();
-        assert_eq!(line(&np), "Song — Band");
-        assert_eq!(line(&NowPlaying::default()), "");
     }
 }

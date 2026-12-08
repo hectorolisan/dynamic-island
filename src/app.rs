@@ -12,7 +12,7 @@ use crate::{
 use eframe::egui::{self, Align, Layout, RichText, Vec2, ViewportCommand, pos2, vec2};
 use std::time::{Duration, Instant};
 
-pub const COLLAPSED: Vec2 = vec2(240.0, 32.0);
+pub const COLLAPSED: Vec2 = vec2(150.0, 32.0);
 const EXPANDED: Vec2 = vec2(560.0, 250.0);
 /// Grace period before collapsing once the pointer leaves.
 const CLOSE_DELAY: Duration = Duration::from_millis(350);
@@ -114,13 +114,9 @@ impl IslandApp {
     }
 
     fn collapsed(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
-        ui.horizontal_centered(|ui| {
-            self.clock.compact(ui, p);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if !self.notifications.compact(ui, p) {
-                    self.media.compact(ui, p);
-                }
-            });
+        ui.centered_and_justified(|ui| match self.notifications.toast() {
+            Some(toast) => ui.add(egui::Label::new(RichText::new(toast).small().color(p.brand)).truncate()),
+            None => ui.label(self.clock.compact(p)),
         });
     }
 
@@ -143,7 +139,7 @@ impl IslandApp {
         ui.horizontal(|ui| {
             for tab in Tab::ALL {
                 let active = !self.settings && self.tab == tab;
-                let text = RichText::new(tab.label()).color(if active { p.fg } else { p.muted });
+                let text = RichText::new(tab.label()).color(if active { p.brand } else { p.muted });
                 if ui.selectable_label(active, text).clicked() {
                     self.tab = tab;
                     self.settings = false;
@@ -177,8 +173,8 @@ impl IslandApp {
         if start.changed() {
             system::set_autostart(self.autostart);
         }
-        ui.add_space(6.0);
-        ui.label(RichText::new("Color principal").color(p.muted).small());
+        ui.add_space(10.0);
+        ui.label(RichText::new("Color principal").color(p.fg));
         ui.horizontal_wrapped(|ui| {
             let theme = ui.ctx().theme();
             for (i, (name, ..)) in theme::ACCENTS.iter().enumerate() {
@@ -187,14 +183,14 @@ impl IslandApp {
                     .clicked()
                 {
                     theme::set_accent(i);
+                    theme::apply_style(ui.ctx());
                     config::save_state(&config::State {
                         accent: (*name).to_owned(),
                     });
                 }
             }
         });
-        ui.add_space(14.0);
-        credit::show(ui, p);
+        ui.with_layout(Layout::bottom_up(Align::Center), |ui| credit::show(ui, p));
     }
 }
 
@@ -212,15 +208,12 @@ fn gear(ui: &mut egui::Ui, p: &theme::Palette, active: bool) -> egui::Response {
 }
 
 fn swatch(ui: &mut egui::Ui, p: &theme::Palette, color: egui::Color32, selected: bool) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(26.0, 26.0), egui::Sense::click());
     let painter = ui.painter();
-    painter.circle_filled(rect.center(), 7.0, color);
-    if selected || response.hovered() {
-        painter.circle_stroke(
-            rect.center(),
-            8.5,
-            egui::Stroke::new(1.5, if selected { p.fg } else { p.muted }),
-        );
+    let radius = if selected || response.hovered() { 9.5 } else { 8.5 };
+    painter.circle_filled(rect.center(), radius, color);
+    if selected {
+        painter.circle_stroke(rect.center(), 12.0, egui::Stroke::new(2.0, p.fg));
     }
     response
 }
@@ -278,7 +271,7 @@ mod tests {
     #[test]
     fn centers_on_monitor() {
         let pos = top_center(vec2(1920.0, 1080.0), COLLAPSED);
-        assert_eq!(pos, pos2(840.0, TOP_MARGIN));
+        assert_eq!(pos, pos2(885.0, TOP_MARGIN));
     }
 
     #[test]

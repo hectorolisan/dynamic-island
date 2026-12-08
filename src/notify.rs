@@ -255,11 +255,10 @@ impl Notifications {
         fresh
     }
 
-    pub fn compact(&self, ui: &mut egui::Ui, p: &Palette) -> bool {
-        let Some((e, _)) = &self.toast else { return false };
-        let text = format!("{} {}", icon(e.kind), e.title);
-        ui.label(RichText::new(text).small().color(p.brand));
-        true
+    pub fn toast(&self) -> Option<String> {
+        self.toast
+            .as_ref()
+            .map(|(e, _)| format!("{} {}", icon(e.kind), e.title))
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, p: &Palette) {
