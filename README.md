@@ -22,7 +22,7 @@ Lightweight dynamic island for the desktop (Windows, macOS and Linux): clock, po
 
 Download the binary for your OS from [Releases](https://github.com/hectorolisan/dynamic-island/releases) (built for
 each `v*` tag by `.github/workflows/release.yml`), or build it with `cargo install --path . --locked`. The first run
-registers it to start with the system.
+registers it to start with the system. Each binary ships with a `.sha256` file to check the download.
 
 ## Agent notifications
 

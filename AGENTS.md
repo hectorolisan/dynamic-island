@@ -21,7 +21,7 @@ On Windows build from PowerShell: Git Bash's `/usr/bin/link` shadows MSVC `link.
 
 CI: `.github/workflows/ci.yml` runs fmt, clippy and tests on Ubuntu, Windows and macOS on push to `main` and PRs.
 `.github/workflows/release.yml` creates a GitHub release for each `v*` tag and uploads the three release binaries
-(`gh release`, no third-party actions).
+with their `.sha256` (`gh release`, no third-party actions). The data dir is created `0700` on Unix (`config::create_private_dir`).
 Actions are pinned to commit SHAs with a version comment. No Dependabot: dependencies are updated by hand.
 
 ## Architecture

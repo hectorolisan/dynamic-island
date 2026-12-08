@@ -129,7 +129,7 @@ pub fn events_path() -> PathBuf {
 /// One `O_APPEND` write per event: concurrent hooks never drop each other's lines.
 fn append(path: &Path, event: &Event) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
+        config::create_private_dir(dir)?;
     }
     let line = format!(
         "{}

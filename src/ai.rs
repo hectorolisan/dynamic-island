@@ -105,7 +105,7 @@ pub fn statusline_hook(input: &str) {
     if let Some(l) = limits
         && let Ok(text) = serde_json::to_string(&l)
     {
-        let _ = fs::create_dir_all(config::data_dir());
+        config::ensure_data_dir();
         let _ = fs::write(limits_path(), text);
     }
     println!("{line}");

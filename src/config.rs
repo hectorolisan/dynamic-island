@@ -21,6 +21,21 @@ pub fn data_dir() -> PathBuf {
     dirs().map_or_else(std::env::temp_dir, |d| d.data_dir().to_path_buf())
 }
 
+/// Creates `dir` readable only by the user on Unix: events and limits hold snippets of agent output.
+pub fn create_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+pub fn ensure_data_dir() {
+    let _ = create_private_dir(&data_dir());
+}
+
 pub fn parse(text: &str) -> Config {
     toml::from_str(text).unwrap_or_default()
 }
@@ -59,13 +74,28 @@ pub fn load_state() -> State {
 
 pub fn save_state(state: &State) {
     let Ok(text) = toml::to_string(state) else { return };
-    let _ = std::fs::create_dir_all(data_dir());
+    ensure_data_dir();
     let _ = std::fs::write(data_dir().join("state.toml"), text);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn private_dir_is_user_only() {
+        let dir = std::env::temp_dir()
+            .join(format!("di-private-{}", std::process::id()))
+            .join("data");
+        create_private_dir(&dir).unwrap();
+        assert!(dir.is_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+        }
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
 
     #[test]
     fn parses_optional_fields() {

@@ -34,7 +34,7 @@ pub fn init_autostart() {
         return;
     }
     set_autostart(true);
-    let _ = std::fs::create_dir_all(config::data_dir());
+    config::ensure_data_dir();
     let _ = std::fs::write(marker, "");
 }
 
