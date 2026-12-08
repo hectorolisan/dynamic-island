@@ -1,0 +1,43 @@
+# AGENTS.md
+
+This file provides guidance to coding agents when working with code in this repository.
+
+## Project
+
+**Dynamic Island** is a lightweight desktop "dynamic island" for Windows, macOS and Linux, written in Rust with
+`eframe`/`egui` 0.38 (`glow` backend, default features off to stay small). A borderless, transparent, always-on-top
+pill sits at the top center of the screen and expands on click into tabs: clock + pomodoro, now playing, AI usage,
+notifications, clipboard and system stats. Visible text is in Spanish; code, docs and commits in English. MIT license.
+
+## Commands
+
+- `cargo run` — run in debug
+- `cargo build --release` — optimized binary (`opt-level = "s"`, LTO, stripped, `panic = "abort"`)
+- `cargo fmt --check` / `cargo fmt` — formatting (`rustfmt.toml`)
+- `cargo clippy --all-targets -- -D warnings` — lint
+- `cargo test` — unit tests (logic only, no UI tests)
+
+On Windows build from PowerShell: Git Bash's `/usr/bin/link` shadows MSVC `link.exe`.
+
+CI: `.github/workflows/ci.yml` runs fmt, clippy and tests on Ubuntu, Windows and macOS on push to `main` and PRs.
+Actions are pinned to commit SHAs with a version comment. No Dependabot: dependencies are updated by hand.
+
+## Architecture
+
+- `src/main.rs` builds the viewport (no decorations, transparent, always on top, no taskbar entry) and runs
+  `app::IslandApp`.
+- `src/app.rs` owns the UI state (`expanded`, `tab`). `place_window` resizes the viewport and recenters it at the top
+  of the monitor whenever the size changes (`top_center`). `clear_color` is transparent; the pill is an `egui::Frame`.
+- `src/theme.rs` holds the design tokens (`DARK`/`LIGHT` palettes, same values as hectorolisan's web projects), embeds
+  the Geist fonts (`pixel()` family for clock digits) and sets per-theme styles; `ThemePreference::System` follows the
+  OS light/dark mode. Always read colors from `theme::palette(ctx.theme())`, never hardcode them.
+- `src/credit.rs` draws the Canary flag pixel heart, the "Desarrollado por hectorolisan" link and the "Código" button.
+- Keep it light: no async runtime, poll data sources from background threads only when needed and call
+  `request_repaint_after` instead of continuous repaints.
+
+## Conventions
+
+- Conventional Commits, English, lowercase, no body.
+- Features on `feat/<slug>` branches merged through PRs; other commits go straight to `main`.
+- Every feature ships with unit tests of its logic.
+- Comments in English, only when needed.
