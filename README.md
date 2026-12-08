@@ -8,6 +8,7 @@ Lightweight dynamic island for the desktop (Windows, macOS and Linux): clock, po
 - **sysinfo + starship-battery** — CPU, memory, GPU and battery
 - **arboard** — clipboard text and images
 - **windows / mpris** — now playing via GSMTC (Windows) and MPRIS (Linux); Spotify and Music via AppleScript on macOS
+- **serde_json** — reads Claude Code and Codex session logs
 - **Clippy + rustfmt** — linting and formatting
 - **cargo test** — unit tests of the logic
 
@@ -22,6 +23,7 @@ dynamic-island/
 │   ├── main.rs          # window options and entry point
 │   ├── app.rs           # pill/expanded layout and tabs
 │   ├── clock.rs         # clock, Spanish date and pomodoro
+│   ├── ai.rs            # Claude Code / Codex token usage and limits from local logs
 │   ├── media/           # now playing: windows.rs (GSMTC), linux.rs (MPRIS), macos.rs (AppleScript)
 │   ├── clipboard.rs     # clipboard history and filters
 │   ├── stats.rs         # CPU, memory, GPU, battery

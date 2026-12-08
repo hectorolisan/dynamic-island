@@ -44,6 +44,11 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   exposes `sampler()` and `send(cmd, np)`. Windows uses GSMTC (`windows` crate, `.join()` blocks), Linux MPRIS over
   D-Bus, macOS `osascript` against Spotify/Music because MediaRemote is closed to third-party apps since 15.4
   (browser media is not visible there). Commands run on a short-lived thread.
+- `src/ai.rs`: scans `~/.claude/projects/**/*.jsonl` (`CLAUDE_CONFIG_DIR`) and `~/.codex/sessions/**/*.jsonl`
+  (`CODEX_HOME`) every 30 s, files touched in the last 8 days only, re-parsing a file only when its mtime changes.
+  Claude lines repeat per content block: dedupe by `message.id:requestId`. Tokens include cache reads/writes.
+  Codex `token_count` events give per-turn tokens and `rate_limits` (5 h / weekly). An agent is "Activo" when a log
+  changed in the last 2 min. Claude limits are not in local logs.
 - `src/credit.rs` draws the Canary flag pixel heart (as a plain mesh: tiny feathered rects fade out), the "Desarrollado por hectorolisan" link and the "Código" button.
 - Keep it light: no async runtime, poll data sources from background threads only when needed and call
   `request_repaint_after` instead of continuous repaints.
