@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use crate::poll::{self, Shared};
 use crate::theme::{self, Palette};
 use eframe::egui::{self, RichText};
@@ -103,7 +104,7 @@ impl Media {
 
     pub fn ui(&self, ui: &mut egui::Ui, p: &Palette) {
         let Some(np) = self.data.get().filter(|np| !np.title.is_empty()) else {
-            ui.label(RichText::new("No se está reproduciendo nada").color(p.muted));
+            ui.label(RichText::new(t("No se está reproduciendo nada", "Nothing playing")).color(p.muted));
             return;
         };
         ui.label(RichText::new(&np.app).font(theme::mono(11.0)).color(p.muted));
@@ -111,7 +112,11 @@ impl Media {
         ui.label(RichText::new(&np.artist).color(p.muted));
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            let toggle = if np.playing { "⏸ Pausa" } else { "▶ Reproducir" };
+            let toggle = if np.playing {
+                t("⏸ Pausa", "⏸ Pause")
+            } else {
+                t("▶ Reproducir", "▶ Play")
+            };
             for (label, cmd) in [
                 ("⏮", Command::Previous),
                 (toggle, Command::Toggle),

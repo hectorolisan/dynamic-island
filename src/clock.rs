@@ -1,3 +1,4 @@
+use crate::i18n::{self, Lang, t};
 use crate::theme::{self, Palette};
 use chrono::{Datelike, Local, NaiveDateTime, Timelike};
 use eframe::egui::{self, FontId, RichText, text::LayoutJob};
@@ -23,9 +24,14 @@ pub fn time(dt: NaiveDateTime) -> String {
     format!("{:02}:{:02}", dt.hour(), dt.minute())
 }
 
-pub fn date(dt: NaiveDateTime) -> String {
-    let weekday = WEEKDAYS[dt.weekday().num_days_from_monday() as usize];
-    format!("{weekday}, {} de {}", dt.day(), MONTHS[dt.month0() as usize])
+pub fn date(dt: NaiveDateTime, lang: Lang) -> String {
+    match lang {
+        Lang::Es => {
+            let weekday = WEEKDAYS[dt.weekday().num_days_from_monday() as usize];
+            format!("{weekday}, {} de {}", dt.day(), MONTHS[dt.month0() as usize])
+        }
+        Lang::En => dt.format("%A, %B %-d").to_string(),
+    }
 }
 
 pub fn mmss(d: Duration) -> String {
@@ -51,9 +57,9 @@ impl Phase {
 
     pub fn label(self) -> &'static str {
         match self {
-            Phase::Work => "Enfoque",
-            Phase::ShortBreak => "Descanso",
-            Phase::LongBreak => "Descanso largo",
+            Phase::Work => t("Enfoque", "Focus"),
+            Phase::ShortBreak => t("Descanso", "Break"),
+            Phase::LongBreak => t("Descanso largo", "Long break"),
         }
     }
 }
@@ -188,7 +194,7 @@ impl Clock {
                         .font(FontId::new(56.0, theme::pixel()))
                         .color(p.fg),
                 );
-                ui.label(RichText::new(date(now)).color(p.muted));
+                ui.label(RichText::new(date(now, i18n::lang())).color(p.muted));
             });
             cols[1].vertical(|ui| {
                 let pomo = &mut self.pomodoro;
@@ -200,24 +206,24 @@ impl Clock {
                 );
                 ui.horizontal(|ui| {
                     if pomo.running() {
-                        if ui.button("Pausa").clicked() {
+                        if ui.button(t("Pausa", "Pause")).clicked() {
                             pomo.pause(instant);
                         }
                     } else if ui
-                        .add(egui::Button::new(RichText::new("Iniciar").color(p.bg)).fill(p.brand))
+                        .add(egui::Button::new(RichText::new(t("Iniciar", "Start")).color(p.bg)).fill(p.brand))
                         .clicked()
                     {
                         pomo.start(instant);
                     }
-                    if ui.button("Saltar").clicked() {
+                    if ui.button(t("Saltar", "Skip")).clicked() {
                         pomo.skip();
                     }
-                    if ui.button("Reiniciar").clicked() {
+                    if ui.button(t("Reiniciar", "Reset")).clicked() {
                         pomo.reset();
                     }
                 });
                 ui.label(
-                    RichText::new(format!("Rondas: {}", pomo.completed))
+                    RichText::new(format!("{}: {}", t("Rondas", "Rounds"), pomo.completed))
                         .small()
                         .color(p.muted),
                 );
@@ -241,7 +247,8 @@ mod tests {
     #[test]
     fn formats_time_and_spanish_date() {
         assert_eq!(time(dt()), "09:05");
-        assert_eq!(date(dt()), "martes, 8 de diciembre");
+        assert_eq!(date(dt(), Lang::Es), "martes, 8 de diciembre");
+        assert_eq!(date(dt(), Lang::En), "Tuesday, December 8");
         assert_eq!(mmss(Duration::from_secs(25 * 60 - 1)), "24:59");
     }
 

@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use eframe::egui;
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
@@ -11,11 +12,13 @@ pub enum Hotkey {
     Pomodoro,
 }
 
-pub const HINTS: [(&str, &str); 3] = [
-    ("Ctrl+Alt+Espacio", "fijar abierta"),
-    ("Ctrl+Alt+V", "portapapeles"),
-    ("Ctrl+Alt+P", "pomodoro"),
-];
+pub fn hints() -> [(&'static str, &'static str); 3] {
+    [
+        (t("Ctrl+Alt+Espacio", "Ctrl+Alt+Space"), t("fijar abierta", "pin open")),
+        ("Ctrl+Alt+V", t("portapapeles", "clipboard")),
+        ("Ctrl+Alt+P", "pomodoro"),
+    ]
+}
 
 fn bindings() -> [(Hotkey, HotKey); 3] {
     let mods = Some(Modifiers::CONTROL | Modifiers::ALT);

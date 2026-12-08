@@ -1,4 +1,5 @@
 use crate::config;
+use crate::i18n::t;
 use crate::poll::{self, Shared};
 use crate::theme::{self, Palette};
 use chrono::{DateTime, Datelike, Days, Local, NaiveDate, TimeZone, Utc};
@@ -362,7 +363,7 @@ impl Ai {
             .filter(|(_, u)| u.found)
             .collect();
         if agents.is_empty() {
-            ui.label(RichText::new("No se encontró ningún agente").color(p.muted));
+            ui.label(RichText::new(t("No se encontró ningún agente", "No agents found")).color(p.muted));
             return;
         }
         ui.columns(agents.len(), |cols| {
@@ -376,14 +377,20 @@ impl Ai {
 fn reset_label(w: &Window) -> String {
     let span = match w.window_minutes {
         Some(m) if m <= 300 => "5 h".to_owned(),
-        Some(m) if m >= 10_000 => "Semana".to_owned(),
+        Some(m) if m >= 10_000 => t("Semana", "Week").to_owned(),
         Some(m) => format!("{} h", m / 60),
-        None => "Límite".to_owned(),
+        None => t("Límite", "Limit").to_owned(),
     };
     let reset = w
         .resets_at
         .and_then(|t| Local.timestamp_opt(t, 0).single())
-        .map(|t| format!(" · reinicia {}", t.format("%d/%m %H:%M")))
+        .map(|t| {
+            format!(
+                " · {} {}",
+                crate::i18n::t("reinicia", "resets"),
+                t.format("%d/%m %H:%M")
+            )
+        })
         .unwrap_or_default();
     format!("{span}: {:.0}%{reset}", w.used_percent)
 }
@@ -399,9 +406,9 @@ fn agent_card(ui: &mut egui::Ui, p: &Palette, agent: Agent, u: &AgentUsage) {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(agent.label()).color(p.fg));
                 let (dot, state) = match (u.found, u.active) {
-                    (false, _) => (p.border, "No instalado"),
-                    (true, true) => (p.brand, "Activo"),
-                    (true, false) => (p.muted, "Inactivo"),
+                    (false, _) => (p.border, t("No instalado", "Not installed")),
+                    (true, true) => (p.brand, t("Activo", "Active")),
+                    (true, false) => (p.muted, t("Inactivo", "Idle")),
                 };
                 ui.label(RichText::new(format!("● {state}")).small().color(dot));
             });
@@ -411,9 +418,14 @@ fn agent_card(ui: &mut egui::Ui, p: &Palette, agent: Agent, u: &AgentUsage) {
                     .color(p.fg),
             );
             ui.label(
-                RichText::new(format!("hoy · {} esta semana", fmt_tokens(u.summary.week)))
-                    .small()
-                    .color(p.muted),
+                RichText::new(format!(
+                    "{} · {} {}",
+                    t("hoy", "today"),
+                    fmt_tokens(u.summary.week),
+                    t("esta semana", "this week")
+                ))
+                .small()
+                .color(p.muted),
             );
             bars(ui, p, &u.summary.days);
             match &u.limits {
@@ -428,7 +440,10 @@ fn agent_card(ui: &mut egui::Ui, p: &Palette, agent: Agent, u: &AgentUsage) {
                     }
                 }
                 None if agent == Agent::Claude => {
-                    let hint = "Límites: activa la statusline en Avisos → Configurar agentes";
+                    let hint = t(
+                        "Límites: activa la statusline en Avisos → Configurar agentes",
+                        "Limits: enable the status line in Alerts → Set up agents",
+                    );
                     ui.label(RichText::new(hint).small().color(p.muted));
                 }
                 None => {}

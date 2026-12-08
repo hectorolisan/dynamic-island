@@ -8,6 +8,7 @@ mod config;
 mod credit;
 mod github;
 mod hotkeys;
+mod i18n;
 mod media;
 mod notify;
 mod poll;
@@ -18,6 +19,7 @@ mod theme;
 use eframe::egui;
 
 fn main() -> eframe::Result {
+    i18n::set(i18n::resolve(&config::load_state().lang));
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "hook") {
         std::process::exit(notify::run_hook(&args[1..]));

@@ -7,7 +7,7 @@ This file provides guidance to coding agents when working with code in this repo
 **Dynamic Island** is a lightweight desktop "dynamic island" for Windows, macOS and Linux, written in Rust with
 `eframe`/`egui` 0.38 (`glow` backend, default features off to stay small). A borderless, transparent, always-on-top
 pill sits at the top center of the screen and expands on hover into tabs: clock + pomodoro, now playing, AI usage,
-notifications, clipboard and system stats. Visible text is in Spanish; code, docs and commits in English. MIT license.
+notifications, clipboard and system stats. Visible text is in Spanish (default) or English; code, docs and commits in English. MIT license.
 
 ## Commands
 
@@ -38,7 +38,10 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   OS light/dark mode. Always read colors from `theme::palette(ctx.theme())`, never hardcode them. `brand` comes from the accent
   (`ACCENTS`, same 17 colors + default as clock-pwa-web), persisted in `<data_dir>/state.toml` (`config::State`). `apply_style` rebuilds the per-theme style (selection,
   hover strokes) after an accent change; active tabs and primary buttons use `brand`.
-- `src/clock.rs`: local time/date (`chrono`, Spanish names) and `Pomodoro` (25/5/15, long break every 4 rounds).
+- `src/i18n.rs`: `t(es, en)` picks the string for the current language (global atomic). `State::lang` (`es`, `en` or
+  empty for the OS locale via `sys-locale`; Spanish for `es-*`, English otherwise) is applied in `main`, so hook events
+  are stored in the chosen language too. Every visible string goes through `t`.
+- `src/clock.rs`: local time/date (`chrono`, Spanish names or chrono's English format) and `Pomodoro` (25/5/15, long break every 4 rounds).
   Time-dependent logic takes `Instant` arguments so tests need no sleeping. `Clock::update` repaints once a second.
 - `src/poll.rs`: `poll::spawn(ctx, every, active, make)` builds a sampler inside its own thread (OS handles such as GPU or
   battery managers are not `Send`), stores each value in `Shared<T>` and repaints. UI reads with `Shared::get`. `Shared::set_active(false)` pauses sampling (the thread parks);
