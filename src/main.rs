@@ -11,6 +11,7 @@ mod media;
 mod notify;
 mod poll;
 mod stats;
+mod system;
 mod theme;
 
 use eframe::egui;
