@@ -4,6 +4,7 @@ use eframe::egui::{self, RichText};
 use std::collections::{HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 const LIMIT: usize = 30;
@@ -118,13 +119,14 @@ fn hash_of(content: &Content) -> u64 {
 pub struct History {
     entries: VecDeque<Arc<Entry>>,
     next_id: u64,
+    last: Option<u64>,
 }
 
 impl History {
-    /// Returns false when `content` is already the newest entry.
+    /// Returns false when `content` is what the clipboard held last time.
     pub fn push(&mut self, content: Content) -> bool {
         let hash = hash_of(&content);
-        if self.entries.front().is_some_and(|e| e.hash == hash) {
+        if self.last.replace(hash) == Some(hash) {
             return false;
         }
         self.entries.retain(|e| e.hash != hash);
@@ -145,16 +147,55 @@ impl History {
         true
     }
 
+    /// Keeps `last`, so the content still on the clipboard does not come right back.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
     pub fn list(&self) -> Vec<Arc<Entry>> {
         self.entries.iter().cloned().collect()
     }
 }
 
-fn sampler() -> impl FnMut() -> Vec<Arc<Entry>> {
+/// Password managers tag secrets so clipboard tools skip them.
+#[cfg(target_os = "windows")]
+fn concealed() -> bool {
+    use windows::Win32::System::DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW};
+    use windows::core::w;
+    [
+        w!("ExcludeClipboardContentFromMonitorProcessing"),
+        w!("Clipboard Viewer Ignore"),
+    ]
+    .into_iter()
+    // SAFETY: plain Win32 calls with static wide strings.
+    .any(|name| unsafe { IsClipboardFormatAvailable(RegisterClipboardFormatW(name)).is_ok() })
+}
+
+#[cfg(target_os = "macos")]
+fn concealed() -> bool {
+    let types = objc2_app_kit::NSPasteboard::generalPasteboard().types();
+    types.is_some_and(|types| {
+        types.iter().any(|t| {
+            let t = t.to_string();
+            t == "org.nspasteboard.ConcealedType" || t == "org.nspasteboard.TransientType"
+        })
+    })
+}
+
+/// arboard exposes no MIME types on Linux, so hints like `x-kde-passwordManagerHint` can't be read.
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn concealed() -> bool {
+    false
+}
+
+fn sampler(clear: Arc<AtomicBool>) -> impl FnMut() -> Vec<Arc<Entry>> {
     let mut board = arboard::Clipboard::new().ok();
     let mut history = History::default();
     move || {
-        if let Some(board) = board.as_mut() {
+        if clear.swap(false, Ordering::Relaxed) {
+            history.clear();
+        }
+        if let Some(board) = board.as_mut().filter(|_| !concealed()) {
             if let Ok(text) = board.get_text() {
                 if !text.trim().is_empty() {
                     history.push(Content::Text(text));
@@ -173,6 +214,7 @@ fn sampler() -> impl FnMut() -> Vec<Arc<Entry>> {
 
 pub struct Clipboard {
     data: Shared<Vec<Arc<Entry>>>,
+    clear: Arc<AtomicBool>,
     filter: Filter,
     textures: HashMap<u64, egui::TextureHandle>,
     writer: Option<arboard::Clipboard>,
@@ -180,8 +222,11 @@ pub struct Clipboard {
 
 impl Clipboard {
     pub fn new(ctx: &egui::Context) -> Self {
+        let clear = Arc::new(AtomicBool::new(false));
+        let flag = clear.clone();
         Self {
-            data: poll::spawn(ctx, Duration::from_secs(1), true, sampler),
+            data: poll::spawn(ctx, Duration::from_secs(1), true, move || sampler(flag)),
+            clear,
             filter: Filter::All,
             textures: HashMap::new(),
             writer: None,
@@ -213,6 +258,12 @@ impl Clipboard {
                     self.filter = f;
                 }
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !entries.is_empty() && ui.button("Vaciar").clicked() {
+                    self.clear.store(true, Ordering::Relaxed);
+                    self.data.wake();
+                }
+            });
         });
         let shown: Vec<_> = entries.iter().filter(|e| self.filter.matches(e.kind)).collect();
         if shown.is_empty() {
@@ -303,6 +354,17 @@ mod tests {
             })
             .collect();
         assert_eq!(texts, ["a", "b"]);
+    }
+
+    #[test]
+    fn cleared_history_ignores_current_clipboard() {
+        let mut h = History::default();
+        h.push(Content::Text("secreto".into()));
+        h.clear();
+        assert!(!h.push(Content::Text("secreto".into())));
+        assert!(h.list().is_empty());
+        assert!(h.push(Content::Text("nuevo".into())));
+        assert!(h.push(Content::Text("secreto".into())));
     }
 
     #[test]
