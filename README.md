@@ -9,10 +9,27 @@ Lightweight dynamic island for the desktop (Windows, macOS and Linux): clock, po
 - **arboard** — clipboard text and images
 - **windows / mpris** — now playing via GSMTC (Windows) and MPRIS (Linux); Spotify and Music via AppleScript on macOS
 - **serde_json** — reads Claude Code and Codex session logs
+- **ureq** — GitHub API over the OS TLS stack
 - **Clippy + rustfmt** — linting and formatting
 - **cargo test** — unit tests of the logic
 
 ![cover](./public/cover.webp)
+
+## Agent notifications
+
+The island shows when Claude Code or Codex finishes or waits for you. Open **Avisos → Configurar agentes** to copy the
+snippets with the right binary path, or add them by hand:
+
+- **Claude Code** (`~/.claude/settings.json`): a `command` hook on `Stop` and `Notification` running
+  `"<path>/dynamic-island" hook claude`.
+- **Codex** (`~/.codex/config.toml`): `notify = ["<path>/dynamic-island", "hook", "codex"]`.
+
+## GitHub
+
+Notifications and the contribution heatmap use, in order: `github_token` in `config.toml`, the `GITHUB_TOKEN`
+environment variable or the GitHub CLI (`gh auth token`). `config.toml` lives in the OS config dir
+(`%APPDATA%\hectorolisan\dynamic-island\config`, `~/Library/Application Support/dev.hectorolisan.dynamic-island`,
+`~/.config/dynamic-island`).
 
 ## Project Structure
 
@@ -23,6 +40,9 @@ dynamic-island/
 │   ├── main.rs          # window options and entry point
 │   ├── app.rs           # pill/expanded layout and tabs
 │   ├── clock.rs         # clock, Spanish date and pomodoro
+│   ├── notify.rs        # agent hook events, GitHub notifications, `hook` subcommand
+│   ├── github.rs        # GitHub REST/GraphQL client (notifications, contributions)
+│   ├── config.rs        # config.toml and data dir
 │   ├── ai.rs            # Claude Code / Codex token usage and limits from local logs
 │   ├── media/           # now playing: windows.rs (GSMTC), linux.rs (MPRIS), macos.rs (AppleScript)
 │   ├── clipboard.rs     # clipboard history and filters

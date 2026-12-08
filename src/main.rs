@@ -4,8 +4,11 @@ mod ai;
 mod app;
 mod clipboard;
 mod clock;
+mod config;
 mod credit;
+mod github;
 mod media;
+mod notify;
 mod poll;
 mod stats;
 mod theme;
@@ -13,6 +16,10 @@ mod theme;
 use eframe::egui;
 
 fn main() -> eframe::Result {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "hook") {
+        std::process::exit(notify::run_hook(&args[1..]));
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Dynamic Island")

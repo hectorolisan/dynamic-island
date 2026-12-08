@@ -1,4 +1,6 @@
-use crate::{ai::Ai, clipboard::Clipboard, clock::Clock, credit, media::Media, stats::Stats, theme};
+use crate::{
+    ai::Ai, clipboard::Clipboard, clock::Clock, credit, media::Media, notify::Notifications, stats::Stats, theme,
+};
 use eframe::egui::{self, Align, Layout, RichText, Vec2, ViewportCommand, pos2, vec2};
 
 const COLLAPSED: Vec2 = vec2(360.0, 40.0);
@@ -51,6 +53,7 @@ pub struct IslandApp {
     clipboard: Clipboard,
     media: Media,
     ai: Ai,
+    notifications: Notifications,
 }
 
 impl IslandApp {
@@ -65,6 +68,7 @@ impl IslandApp {
             clipboard: Clipboard::new(&cc.egui_ctx),
             media: Media::new(&cc.egui_ctx),
             ai: Ai::new(&cc.egui_ctx),
+            notifications: Notifications::new(&cc.egui_ctx),
         }
     }
 
@@ -88,7 +92,11 @@ impl IslandApp {
     fn collapsed(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
         ui.horizontal_centered(|ui| {
             self.clock.compact(ui, p);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| self.media.compact(ui, p));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if !self.notifications.compact(ui, p) {
+                    self.media.compact(ui, p);
+                }
+            });
         });
     }
 
@@ -117,9 +125,7 @@ impl IslandApp {
                 Tab::Clipboard => self.clipboard.ui(ui, p),
                 Tab::Media => self.media.ui(ui, p),
                 Tab::Ai => self.ai.ui(ui, p),
-                _ => {
-                    ui.label(RichText::new("Próximamente").color(p.muted));
-                }
+                Tab::Notifications => self.notifications.ui(ui, p),
             });
         ui.with_layout(Layout::bottom_up(Align::Center), |ui| credit::show(ui, p));
     }
@@ -134,6 +140,7 @@ impl eframe::App for IslandApp {
         let ctx = ui.ctx().clone();
         self.place_window(&ctx);
         self.clock.update(&ctx);
+        self.notifications.update(&ctx);
         let p = theme::palette(ctx.theme());
         let frame = egui::Frame::new()
             .fill(p.bg)
