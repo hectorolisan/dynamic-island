@@ -1,5 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app;
+mod credit;
+mod theme;
+
 use eframe::egui;
 
 fn main() -> eframe::Result {
@@ -9,17 +13,14 @@ fn main() -> eframe::Result {
             .with_inner_size([360.0, 40.0])
             .with_decorations(false)
             .with_transparent(true)
+            .with_resizable(false)
             .with_always_on_top()
             .with_taskbar(false),
         ..Default::default()
     };
-    eframe::run_native("dynamic-island", options, Box::new(|_cc| Ok(Box::new(App))))
-}
-
-struct App;
-
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        ui.centered_and_justified(|ui| ui.label("dynamic-island"));
-    }
+    eframe::run_native(
+        "dynamic-island",
+        options,
+        Box::new(|cc| Ok(Box::new(app::IslandApp::new(cc)))),
+    )
 }

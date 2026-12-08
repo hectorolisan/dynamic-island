@@ -1,0 +1,159 @@
+use crate::{credit, theme};
+use eframe::egui::{self, Align, Layout, RichText, Vec2, ViewportCommand, pos2, vec2};
+
+const COLLAPSED: Vec2 = vec2(360.0, 40.0);
+const EXPANDED: Vec2 = vec2(560.0, 340.0);
+const TOP_MARGIN: f32 = 8.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Clock,
+    Media,
+    Ai,
+    Notifications,
+    Clipboard,
+    Stats,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 6] = [
+        Tab::Clock,
+        Tab::Media,
+        Tab::Ai,
+        Tab::Notifications,
+        Tab::Clipboard,
+        Tab::Stats,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Tab::Clock => "Reloj",
+            Tab::Media => "Media",
+            Tab::Ai => "IA",
+            Tab::Notifications => "Avisos",
+            Tab::Clipboard => "Portapapeles",
+            Tab::Stats => "Sistema",
+        }
+    }
+}
+
+/// Top-center position for a window of `size` on a monitor of `monitor` width.
+pub fn top_center(monitor: Vec2, size: Vec2) -> egui::Pos2 {
+    pos2(((monitor.x - size.x) / 2.0).max(0.0), TOP_MARGIN)
+}
+
+pub struct IslandApp {
+    expanded: bool,
+    tab: Tab,
+    placed_for: Option<Vec2>,
+}
+
+impl IslandApp {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        theme::install(&cc.egui_ctx);
+        Self {
+            expanded: false,
+            tab: Tab::Clock,
+            placed_for: None,
+        }
+    }
+
+    fn size(&self) -> Vec2 {
+        if self.expanded { EXPANDED } else { COLLAPSED }
+    }
+
+    fn place_window(&mut self, ctx: &egui::Context) {
+        let size = self.size();
+        if self.placed_for == Some(size) {
+            return;
+        }
+        let Some(monitor) = ctx.input(|i| i.viewport().monitor_size) else {
+            return;
+        };
+        ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+        ctx.send_viewport_cmd(ViewportCommand::OuterPosition(top_center(monitor, size)));
+        self.placed_for = Some(size);
+    }
+
+    fn collapsed(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
+        ui.horizontal_centered(|ui| {
+            ui.label(RichText::new("dynamic-island").color(p.muted));
+        });
+    }
+
+    fn expanded_view(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
+        ui.horizontal(|ui| {
+            for tab in Tab::ALL {
+                let text = RichText::new(tab.label()).color(if self.tab == tab { p.fg } else { p.muted });
+                if ui.selectable_label(self.tab == tab, text).clicked() {
+                    self.tab = tab;
+                }
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.small_button("⏶").on_hover_text("Contraer").clicked() {
+                    self.expanded = false;
+                }
+            });
+        });
+        ui.separator();
+        let body = ui.available_height() - 28.0;
+        egui::ScrollArea::vertical()
+            .max_height(body)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.label(RichText::new("Próximamente").color(p.muted));
+            });
+        ui.with_layout(Layout::bottom_up(Align::Center), |ui| credit::show(ui, p));
+    }
+}
+
+impl eframe::App for IslandApp {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.place_window(&ctx);
+        let p = theme::palette(ctx.theme());
+        let frame = egui::Frame::new()
+            .fill(p.bg)
+            .stroke(egui::Stroke::new(1.0, p.border))
+            .corner_radius(20)
+            .inner_margin(egui::Margin::symmetric(14, 8));
+        let response = frame
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                if self.expanded {
+                    self.expanded_view(ui, &p);
+                } else {
+                    self.collapsed(ui, &p);
+                }
+            })
+            .response;
+        if !self.expanded && response.interact(egui::Sense::click()).clicked() {
+            self.expanded = true;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn centers_on_monitor() {
+        let pos = top_center(vec2(1920.0, 1080.0), COLLAPSED);
+        assert_eq!(pos, pos2(780.0, TOP_MARGIN));
+    }
+
+    #[test]
+    fn never_negative() {
+        assert_eq!(top_center(vec2(100.0, 100.0), EXPANDED).x, 0.0);
+    }
+
+    #[test]
+    fn tabs_have_spanish_labels() {
+        assert_eq!(Tab::ALL.map(Tab::label)[4], "Portapapeles");
+    }
+}
