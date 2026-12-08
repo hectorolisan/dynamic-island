@@ -31,7 +31,9 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
 - `src/theme.rs` holds the design tokens (`DARK`/`LIGHT` palettes, same values as hectorolisan's web projects), embeds
   the Geist fonts (`pixel()` family for clock digits) and sets per-theme styles; `ThemePreference::System` follows the
   OS light/dark mode. Always read colors from `theme::palette(ctx.theme())`, never hardcode them.
-- `src/credit.rs` draws the Canary flag pixel heart, the "Desarrollado por hectorolisan" link and the "Código" button.
+- `src/clock.rs`: local time/date (`chrono`, Spanish names) and `Pomodoro` (25/5/15, long break every 4 rounds).
+  Time-dependent logic takes `Instant` arguments so tests need no sleeping. `Clock::update` repaints once a second.
+- `src/credit.rs` draws the Canary flag pixel heart (as a plain mesh: tiny feathered rects fade out), the "Desarrollado por hectorolisan" link and the "Código" button.
 - Keep it light: no async runtime, poll data sources from background threads only when needed and call
   `request_repaint_after` instead of continuous repaints.
 

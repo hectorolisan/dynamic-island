@@ -31,13 +31,15 @@ fn flag_color(col: u8) -> Color32 {
 
 fn heart(ui: &mut egui::Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(13.0, 12.0), Sense::hover());
-    let painter = ui.painter();
+    // Plain mesh: tiny feathered rects fade out.
+    let mut mesh = egui::Mesh::default();
     for &(row, from, to) in &HEART {
         for col in from..=to {
             let min = rect.min + vec2(f32::from(col), f32::from(row));
-            painter.rect_filled(Rect::from_min_size(min, vec2(1.0, 1.0)), 0, flag_color(col));
+            mesh.add_colored_rect(Rect::from_min_size(min, vec2(1.0, 1.0)), flag_color(col));
         }
     }
+    ui.painter().add(mesh);
 }
 
 pub fn show(ui: &mut egui::Ui, p: &Palette) {

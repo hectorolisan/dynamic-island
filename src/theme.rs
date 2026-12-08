@@ -95,7 +95,8 @@ pub fn install(ctx: &egui::Context) {
             v.extreme_bg_color = p.card;
             v.faint_bg_color = p.card;
             v.hyperlink_color = p.fg;
-            v.selection.bg_fill = p.brand;
+            v.selection.bg_fill = p.border;
+            v.selection.stroke = egui::Stroke::new(1.0, p.fg);
             for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
                 w.corner_radius = 6.into();
             }
