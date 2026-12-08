@@ -37,6 +37,8 @@ pub fn load() -> Config {
 #[serde(default)]
 pub struct State {
     pub accent: String,
+    /// `es`, `en` or empty to follow the OS.
+    pub lang: String,
 }
 
 pub fn parse_state(text: &str) -> State {
@@ -68,7 +70,10 @@ mod tests {
 
     #[test]
     fn state_roundtrip() {
-        let state = State { accent: "teal".into() };
+        let state = State {
+            accent: "teal".into(),
+            lang: "en".into(),
+        };
         assert_eq!(parse_state(&toml::to_string(&state).unwrap()), state);
         assert_eq!(parse_state("garbage ="), State::default());
     }

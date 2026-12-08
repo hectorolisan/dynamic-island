@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use crate::poll::{self, Shared};
 use crate::theme::{self, Palette};
 use eframe::egui::{self, RichText};
@@ -53,10 +54,10 @@ impl Filter {
 
     pub fn label(self) -> &'static str {
         match self {
-            Filter::All => "Todo",
-            Filter::Text => "Texto",
-            Filter::Code => "Código",
-            Filter::Images => "Imágenes",
+            Filter::All => t("Todo", "All"),
+            Filter::Text => t("Texto", "Text"),
+            Filter::Code => t("Código", "Code"),
+            Filter::Images => t("Imágenes", "Images"),
         }
     }
 
@@ -259,7 +260,7 @@ impl Clipboard {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if !entries.is_empty() && ui.button("Vaciar").clicked() {
+                if !entries.is_empty() && ui.button(t("Vaciar", "Clear")).clicked() {
                     self.clear.store(true, Ordering::Relaxed);
                     self.data.wake();
                 }
@@ -267,7 +268,7 @@ impl Clipboard {
         });
         let shown: Vec<_> = entries.iter().filter(|e| self.filter.matches(e.kind)).collect();
         if shown.is_empty() {
-            ui.label(RichText::new("Nada copiado todavía").color(p.muted));
+            ui.label(RichText::new(t("Nada copiado todavía", "Nothing copied yet")).color(p.muted));
         }
         for entry in shown {
             let clicked = egui::Frame::new()

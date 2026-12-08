@@ -1,5 +1,6 @@
 use crate::config;
 use crate::github::{self, Activity};
+use crate::i18n::t;
 use crate::poll::{self, Shared};
 use crate::theme::{self, Palette};
 use chrono::{DateTime, Local, Utc};
@@ -62,14 +63,22 @@ pub fn from_claude(json: &str, now: DateTime<Utc>) -> Option<Event> {
                 .get("last_assistant_message")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            (Kind::Done, "Claude terminó".to_owned(), short(last, 80))
+            (
+                Kind::Done,
+                t("Claude terminó", "Claude finished").to_owned(),
+                short(last, 80),
+            )
         }
         "Notification" => {
             let msg = v
                 .get("message")
                 .and_then(Value::as_str)
-                .unwrap_or("Claude espera tu respuesta");
-            (Kind::Waiting, "Claude espera".to_owned(), short(msg, 80))
+                .unwrap_or(t("Claude espera tu respuesta", "Claude is waiting for you"));
+            (
+                Kind::Waiting,
+                t("Claude espera", "Claude is waiting").to_owned(),
+                short(msg, 80),
+            )
         }
         _ => return None,
     };
@@ -107,7 +116,7 @@ pub fn from_codex(json: &str, now: DateTime<Utc>) -> Option<Event> {
         ts: now,
         source: Source::Codex,
         kind: Kind::Done,
-        title: "Codex terminó".into(),
+        title: t("Codex terminó", "Codex finished").into(),
         detail,
     })
 }
@@ -286,16 +295,20 @@ impl Notifications {
         if let Some(a) = &feed.activity {
             heatmap(ui, p, &a.days);
             ui.label(
-                RichText::new(format!("{} contribuciones en el último año", a.total))
-                    .font(theme::mono(10.0))
-                    .color(p.muted),
+                RichText::new(format!(
+                    "{} {}",
+                    a.total,
+                    t("contribuciones en el último año", "contributions in the last year")
+                ))
+                .font(theme::mono(10.0))
+                .color(p.muted),
             );
             ui.add_space(4.0);
         }
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Avisos").color(p.fg));
+            ui.label(RichText::new(t("Avisos", "Alerts")).color(p.fg));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("Configurar agentes").clicked() {
+                if ui.small_button(t("Configurar agentes", "Set up agents")).clicked() {
                     self.show_setup = !self.show_setup;
                 }
             });
@@ -304,7 +317,7 @@ impl Notifications {
             setup(ui, p);
         }
         if feed.events.is_empty() {
-            ui.label(RichText::new("Sin avisos").color(p.muted));
+            ui.label(RichText::new(t("Sin avisos", "No alerts")).color(p.muted));
         }
         for e in &feed.events {
             ui.horizontal(|ui| {
@@ -339,7 +352,7 @@ fn setup(ui: &mut egui::Ui, p: &Palette) {
     for (title, snippet) in blocks {
         ui.horizontal(|ui| {
             ui.label(RichText::new(title).small().color(p.muted));
-            if ui.small_button("Copiar").clicked() {
+            if ui.small_button(t("Copiar", "Copy")).clicked() {
                 ui.ctx().copy_text(snippet.clone());
             }
         });

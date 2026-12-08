@@ -1,3 +1,4 @@
+use crate::i18n::{self, t};
 use crate::{
     ai::Ai,
     clipboard::Clipboard,
@@ -40,12 +41,12 @@ impl Tab {
 
     pub fn label(self) -> &'static str {
         match self {
-            Tab::Clock => "Reloj",
+            Tab::Clock => t("Reloj", "Clock"),
             Tab::Media => "Media",
-            Tab::Ai => "IA",
-            Tab::Notifications => "Avisos",
-            Tab::Clipboard => "Portapapeles",
-            Tab::Stats => "Sistema",
+            Tab::Ai => t("IA", "AI"),
+            Tab::Notifications => t("Avisos", "Alerts"),
+            Tab::Clipboard => t("Portapapeles", "Clipboard"),
+            Tab::Stats => t("Sistema", "System"),
         }
     }
 }
@@ -146,7 +147,10 @@ impl IslandApp {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if gear(ui, p, self.settings).on_hover_text("Ajustes").clicked() {
+                if gear(ui, p, self.settings)
+                    .on_hover_text(t("Ajustes", "Settings"))
+                    .clicked()
+                {
                     self.settings = !self.settings;
                 }
             });
@@ -169,12 +173,12 @@ impl IslandApp {
     }
 
     fn settings_view(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
-        let start = ui.checkbox(&mut self.autostart, "Abrir al iniciar el sistema");
+        let start = ui.checkbox(&mut self.autostart, t("Abrir al iniciar el sistema", "Open at login"));
         if start.changed() {
             system::set_autostart(self.autostart);
         }
         ui.add_space(10.0);
-        ui.label(RichText::new("Color principal").color(p.fg));
+        ui.label(RichText::new(t("Color principal", "Accent color")).color(p.fg));
         ui.horizontal_wrapped(|ui| {
             let theme = ui.ctx().theme();
             for (i, (name, ..)) in theme::ACCENTS.iter().enumerate() {
@@ -186,7 +190,23 @@ impl IslandApp {
                     theme::apply_style(ui.ctx());
                     config::save_state(&config::State {
                         accent: (*name).to_owned(),
+                        ..config::load_state()
                     });
+                }
+            }
+        });
+        ui.add_space(10.0);
+        ui.label(RichText::new(t("Idioma", "Language")).color(p.fg));
+        ui.horizontal(|ui| {
+            let current = config::load_state();
+            for (code, name) in i18n::CHOICES {
+                if ui.selectable_label(current.lang == code, name).clicked() {
+                    i18n::set(i18n::resolve(code));
+                    config::save_state(&config::State {
+                        lang: code.to_owned(),
+                        ..current
+                    });
+                    break;
                 }
             }
         });

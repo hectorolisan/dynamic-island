@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use crate::poll::{self, Shared};
 use crate::theme::{self, Palette};
 use eframe::egui::{self, FontId, RichText};
@@ -34,11 +35,11 @@ pub fn ratio(used: u64, total: u64) -> f32 {
 
 pub fn battery_label(state: State) -> &'static str {
     match state {
-        State::Charging => "Cargando",
-        State::Discharging => "Descargando",
-        State::Full => "Completa",
-        State::Empty => "Vacía",
-        State::Paused => "En pausa",
+        State::Charging => t("Cargando", "Charging"),
+        State::Discharging => t("Descargando", "Discharging"),
+        State::Full => t("Completa", "Full"),
+        State::Empty => t("Vacía", "Empty"),
+        State::Paused => t("En pausa", "Paused"),
         State::Unknown => "—",
     }
 }
@@ -98,7 +99,7 @@ impl Stats {
         let cards = [
             ("CPU", Some((format!("{:.0}%", s.cpu), s.cpu / 100.0, String::new()))),
             (
-                "Memoria",
+                t("Memoria", "Memory"),
                 Some((
                     format!("{:.0}%", mem * 100.0),
                     mem,
@@ -106,7 +107,7 @@ impl Stats {
                 )),
             ),
             ("GPU", gpu),
-            ("Batería", bat),
+            (t("Batería", "Battery"), bat),
         ];
         ui.columns(4, |cols| {
             for (col, (name, value)) in cols.iter_mut().zip(cards) {
@@ -125,7 +126,7 @@ fn card(ui: &mut egui::Ui, p: &Palette, name: &str, value: Option<(String, f32, 
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new(name).color(p.muted).small());
-            let (text, fraction, detail) = value.unwrap_or(("N/D".into(), 0.0, String::new()));
+            let (text, fraction, detail) = value.unwrap_or((t("N/D", "N/A").into(), 0.0, String::new()));
             ui.label(RichText::new(text).font(FontId::new(26.0, theme::pixel())).color(p.fg));
             ui.add(
                 egui::ProgressBar::new(fraction.clamp(0.0, 1.0))

@@ -1,4 +1,5 @@
 use crate::config;
+use crate::i18n::t;
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 use eframe::egui;
 use std::sync::mpsc::Receiver;
@@ -111,8 +112,8 @@ pub struct Tray {
 impl Tray {
     pub fn new(ctx: &egui::Context) -> Option<Self> {
         use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-        let toggle = MenuItem::new("Mostrar / ocultar", true, None);
-        let quit = MenuItem::new("Salir", true, None);
+        let toggle = MenuItem::new(t("Mostrar / ocultar", "Show / hide"), true, None);
+        let quit = MenuItem::new(t("Salir", "Quit"), true, None);
         let menu = Menu::with_items(&[&toggle, &PredefinedMenuItem::separator(), &quit]).ok()?;
         let (tx, rx) = std::sync::mpsc::channel();
         let (toggle_id, ctx) = (toggle.id().clone(), ctx.clone());

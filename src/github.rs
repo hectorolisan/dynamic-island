@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use crate::notify::{Event, Kind, Source};
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
@@ -35,7 +36,7 @@ fn subject_label(kind: &str) -> &str {
         "Issue" => "Issue",
         "CheckSuite" | "WorkflowRun" => "Actions",
         "Release" => "Release",
-        "Discussion" => "Discusión",
+        "Discussion" => t("Discusión", "Discussion"),
         other => other,
     }
 }
