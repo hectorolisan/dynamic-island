@@ -1,0 +1,331 @@
+use crate::poll::{self, Shared};
+use crate::theme::{self, Palette};
+use eframe::egui::{self, RichText};
+use std::collections::{HashMap, VecDeque};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
+use std::time::Duration;
+
+const LIMIT: usize = 30;
+const CODE_HINTS: [&str; 22] = [
+    "fn ",
+    "let ",
+    "const ",
+    "def ",
+    "class ",
+    "import ",
+    "from ",
+    "use ",
+    "function ",
+    "return ",
+    "pub ",
+    "impl ",
+    "#include",
+    "SELECT ",
+    "<div",
+    "</",
+    "=>",
+    "->",
+    "::",
+    "console.",
+    "print(",
+    "$ ",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Text,
+    Code,
+    Image,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Filter {
+    All,
+    Text,
+    Code,
+    Images,
+}
+
+impl Filter {
+    pub const ALL: [Filter; 4] = [Filter::All, Filter::Text, Filter::Code, Filter::Images];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Filter::All => "Todo",
+            Filter::Text => "Texto",
+            Filter::Code => "Código",
+            Filter::Images => "Imágenes",
+        }
+    }
+
+    pub fn matches(self, kind: Kind) -> bool {
+        matches!(
+            (self, kind),
+            (Filter::All, _) | (Filter::Text, Kind::Text) | (Filter::Code, Kind::Code) | (Filter::Images, Kind::Image)
+        )
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Content {
+    Text(String),
+    Image { width: usize, height: usize, rgba: Vec<u8> },
+}
+
+#[derive(Debug)]
+pub struct Entry {
+    pub id: u64,
+    pub kind: Kind,
+    pub content: Content,
+    hash: u64,
+}
+
+/// Heuristic: enough code-like signals (symbols, keywords, indentation, line endings).
+pub fn looks_like_code(s: &str) -> bool {
+    let t = s.trim();
+    if t.starts_with("```") {
+        return true;
+    }
+    let chars = t.chars().count().max(1);
+    let symbols = t.chars().filter(|c| "{}[]();=<>".contains(*c)).count();
+    let lines: Vec<&str> = t.lines().collect();
+    let keyword = lines.iter().any(|l| {
+        CODE_HINTS
+            .iter()
+            .any(|k| l.trim_start().starts_with(k) || l.contains(k))
+    });
+    let indented = lines.len() > 1 && lines.iter().skip(1).any(|l| l.starts_with("  ") || l.starts_with('\t'));
+    let endings = lines.iter().filter(|l| l.trim_end().ends_with([';', '{', '}'])).count();
+    let score = usize::from(symbols * 100 / chars >= 6)
+        + usize::from(keyword)
+        + usize::from(indented)
+        + usize::from(endings * 2 >= lines.len().max(2));
+    score >= 2
+}
+
+fn hash_of(content: &Content) -> u64 {
+    let mut h = DefaultHasher::new();
+    match content {
+        Content::Text(t) => t.hash(&mut h),
+        Content::Image { rgba, .. } => rgba.hash(&mut h),
+    }
+    h.finish()
+}
+
+/// Newest first, no duplicates, capped at `LIMIT`.
+#[derive(Default)]
+pub struct History {
+    entries: VecDeque<Arc<Entry>>,
+    next_id: u64,
+}
+
+impl History {
+    /// Returns false when `content` is already the newest entry.
+    pub fn push(&mut self, content: Content) -> bool {
+        let hash = hash_of(&content);
+        if self.entries.front().is_some_and(|e| e.hash == hash) {
+            return false;
+        }
+        self.entries.retain(|e| e.hash != hash);
+        let kind = match &content {
+            Content::Text(t) if looks_like_code(t) => Kind::Code,
+            Content::Text(_) => Kind::Text,
+            Content::Image { .. } => Kind::Image,
+        };
+        self.next_id += 1;
+        let id = self.next_id;
+        self.entries.push_front(Arc::new(Entry {
+            id,
+            kind,
+            content,
+            hash,
+        }));
+        self.entries.truncate(LIMIT);
+        true
+    }
+
+    pub fn list(&self) -> Vec<Arc<Entry>> {
+        self.entries.iter().cloned().collect()
+    }
+}
+
+fn sampler() -> impl FnMut() -> Vec<Arc<Entry>> {
+    let mut board = arboard::Clipboard::new().ok();
+    let mut history = History::default();
+    move || {
+        if let Some(board) = board.as_mut() {
+            if let Ok(text) = board.get_text() {
+                if !text.trim().is_empty() {
+                    history.push(Content::Text(text));
+                }
+            } else if let Ok(img) = board.get_image() {
+                history.push(Content::Image {
+                    width: img.width,
+                    height: img.height,
+                    rgba: img.bytes.into_owned(),
+                });
+            }
+        }
+        history.list()
+    }
+}
+
+pub struct Clipboard {
+    data: Shared<Vec<Arc<Entry>>>,
+    filter: Filter,
+    textures: HashMap<u64, egui::TextureHandle>,
+    writer: Option<arboard::Clipboard>,
+}
+
+impl Clipboard {
+    pub fn new(ctx: &egui::Context) -> Self {
+        Self {
+            data: poll::spawn(ctx, Duration::from_secs(1), sampler),
+            filter: Filter::All,
+            textures: HashMap::new(),
+            writer: None,
+        }
+    }
+
+    fn copy(&mut self, entry: &Entry) {
+        if self.writer.is_none() {
+            self.writer = arboard::Clipboard::new().ok();
+        }
+        let Some(w) = self.writer.as_mut() else { return };
+        // Errors only mean the OS clipboard was busy; the user can click again.
+        let _ = match &entry.content {
+            Content::Text(t) => w.set_text(t.as_str()),
+            Content::Image { width, height, rgba } => w.set_image(arboard::ImageData {
+                width: *width,
+                height: *height,
+                bytes: rgba.as_slice().into(),
+            }),
+        };
+    }
+
+    pub fn ui(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        let entries = self.data.get();
+        self.textures.retain(|id, _| entries.iter().any(|e| e.id == *id));
+        ui.horizontal(|ui| {
+            for f in Filter::ALL {
+                if ui.selectable_label(self.filter == f, f.label()).clicked() {
+                    self.filter = f;
+                }
+            }
+        });
+        let shown: Vec<_> = entries.iter().filter(|e| self.filter.matches(e.kind)).collect();
+        if shown.is_empty() {
+            ui.label(RichText::new("Nada copiado todavía").color(p.muted));
+        }
+        for entry in shown {
+            let clicked = egui::Frame::new()
+                .fill(p.card)
+                .stroke(egui::Stroke::new(1.0, p.border))
+                .corner_radius(8)
+                .inner_margin(8)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    self.preview(ui, p, entry);
+                })
+                .response
+                .interact(egui::Sense::click())
+                .on_hover_text("Clic para copiar")
+                .clicked();
+            if clicked {
+                self.copy(entry);
+            }
+        }
+    }
+
+    fn preview(&mut self, ui: &mut egui::Ui, p: &Palette, entry: &Entry) {
+        match &entry.content {
+            Content::Text(t) => {
+                let preview: String = t.lines().take(3).collect::<Vec<_>>().join("\n");
+                let text = RichText::new(preview).color(p.fg);
+                let text = if entry.kind == Kind::Code {
+                    text.font(theme::mono(11.0))
+                } else {
+                    text
+                };
+                ui.add(egui::Label::new(text).truncate());
+            }
+            Content::Image { width, height, rgba } => {
+                let tex = self.textures.entry(entry.id).or_insert_with(|| {
+                    let img = egui::ColorImage::from_rgba_unmultiplied([*width, *height], rgba);
+                    ui.ctx()
+                        .load_texture(format!("clip-{}", entry.id), img, Default::default())
+                });
+                let scale = (64.0 / *height as f32).min(1.0);
+                ui.horizontal(|ui| {
+                    ui.image((tex.id(), egui::vec2(*width as f32, *height as f32) * scale));
+                    ui.label(
+                        RichText::new(format!("{width}×{height}"))
+                            .font(theme::mono(10.0))
+                            .color(p.muted),
+                    );
+                });
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_code() {
+        assert!(looks_like_code("fn main() {\n    println!(\"hola\");\n}"));
+        assert!(looks_like_code("const x = { a: 1 };"));
+        assert!(looks_like_code("```\nls -la\n```"));
+    }
+
+    #[test]
+    fn plain_text_is_not_code() {
+        assert!(!looks_like_code("Nos vemos mañana a las 10 en la oficina."));
+        assert!(!looks_like_code("https://hectorolisan.dev/"));
+    }
+
+    #[test]
+    fn history_dedupes_and_orders() {
+        let mut h = History::default();
+        assert!(h.push(Content::Text("a".into())));
+        assert!(!h.push(Content::Text("a".into())));
+        h.push(Content::Text("b".into()));
+        h.push(Content::Text("a".into()));
+        let texts: Vec<_> = h
+            .list()
+            .iter()
+            .map(|e| match &e.content {
+                Content::Text(t) => t.clone(),
+                Content::Image { .. } => String::new(),
+            })
+            .collect();
+        assert_eq!(texts, ["a", "b"]);
+    }
+
+    #[test]
+    fn history_is_capped() {
+        let mut h = History::default();
+        for i in 0..LIMIT + 5 {
+            h.push(Content::Text(i.to_string()));
+        }
+        assert_eq!(h.list().len(), LIMIT);
+    }
+
+    #[test]
+    fn filters_match_kinds() {
+        assert!(Filter::All.matches(Kind::Image));
+        assert!(Filter::Code.matches(Kind::Code));
+        assert!(!Filter::Text.matches(Kind::Code));
+        let img = Content::Image {
+            width: 1,
+            height: 1,
+            rgba: vec![0; 4],
+        };
+        let mut h = History::default();
+        h.push(img);
+        assert_eq!(h.list()[0].kind, Kind::Image);
+    }
+}
