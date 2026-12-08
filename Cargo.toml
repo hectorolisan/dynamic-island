@@ -8,6 +8,7 @@ license = "MIT"
 repository = "https://github.com/hectorolisan/dynamic-island"
 
 [dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "links", "wayland", "x11"] }
 
 [profile.release]

@@ -18,6 +18,7 @@ dynamic-island/
 ├── src/
 │   ├── main.rs          # window options and entry point
 │   ├── app.rs           # pill/expanded layout and tabs
+│   ├── clock.rs         # clock, Spanish date and pomodoro
 │   ├── theme.rs         # design tokens, fonts, light/dark
 │   └── credit.rs        # footer credit
 ├── .github/workflows/   # CI: fmt, clippy, test on 3 OSes
