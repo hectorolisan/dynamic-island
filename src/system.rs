@@ -38,6 +38,44 @@ pub fn init_autostart() {
     let _ = std::fs::write(marker, "");
 }
 
+/// Windows forces a DWM drop shadow plus a 1px top border and rounded corners on undecorated windows:
+/// strip them so only the egui pill is visible.
+#[cfg(target_os = "windows")]
+pub fn flatten_window(cc: &eframe::CreationContext<'_>) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Dwm::{
+        DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+        DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+    };
+    use windows::Win32::UI::Controls::MARGINS;
+    let Ok(handle) = cc.window_handle() else { return };
+    let RawWindowHandle::Win32(h) = handle.as_raw() else {
+        return;
+    };
+    let hwnd = HWND(h.hwnd.get() as *mut _);
+    let (none, square) = (DWMWA_COLOR_NONE, DWMWCP_DONOTROUND);
+    // SAFETY: valid HWND of our own window; attribute pointers live for the call.
+    unsafe {
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS::default());
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&raw const square).cast(),
+            size_of_val(&square) as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR,
+            (&raw const none).cast(),
+            size_of::<u32>() as u32,
+        );
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn flatten_window(_cc: &eframe::CreationContext<'_>) {}
+
 /// White capsule on transparent background, `w`x`h` RGBA.
 #[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
 pub fn pill_icon(w: u32, h: u32) -> Vec<u8> {

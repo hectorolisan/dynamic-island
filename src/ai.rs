@@ -1,7 +1,9 @@
+use crate::config;
 use crate::poll::{self, Shared};
 use crate::theme::{self, Palette};
 use chrono::{DateTime, Datelike, Days, Local, NaiveDate, TimeZone, Utc};
 use eframe::egui::{self, RichText};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -32,17 +34,87 @@ pub struct Record {
     pub tokens: u64,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Window {
     pub used_percent: f64,
     pub window_minutes: Option<i64>,
     pub resets_at: Option<i64>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Limits {
     pub primary: Option<Window>,
     pub secondary: Option<Window>,
+}
+
+impl Limits {
+    /// Drops windows whose reset time has passed.
+    pub fn current(mut self, now: i64) -> Option<Self> {
+        let live = |w: &Option<Window>| w.as_ref().is_some_and(|w| w.resets_at.is_none_or(|t| t > now));
+        if !live(&self.primary) {
+            self.primary = None;
+        }
+        if !live(&self.secondary) {
+            self.secondary = None;
+        }
+        (self.primary.is_some() || self.secondary.is_some()).then_some(self)
+    }
+}
+
+fn status_window(v: Option<&Value>, minutes: i64) -> Option<Window> {
+    let v = v?;
+    Some(Window {
+        used_percent: v.get("used_percentage")?.as_f64()?,
+        window_minutes: Some(minutes),
+        resets_at: v.get("resets_at").and_then(Value::as_i64),
+    })
+}
+
+/// Claude Code status line input: `rate_limits` (subscribers only) and the line to print back.
+pub fn from_statusline(json: &str) -> (Option<Limits>, String) {
+    let Ok(v) = serde_json::from_str::<Value>(json) else {
+        return (None, String::new());
+    };
+    let model = v
+        .pointer("/model/display_name")
+        .and_then(Value::as_str)
+        .unwrap_or("Claude");
+    let limits = v.get("rate_limits").map(|r| Limits {
+        primary: status_window(r.get("five_hour"), 300),
+        secondary: status_window(r.get("seven_day"), 10_080),
+    });
+    let mut line = model.to_owned();
+    if let Some(l) = &limits {
+        for (label, w) in [("5h", &l.primary), ("7d", &l.secondary)] {
+            if let Some(w) = w {
+                line.push_str(&format!(" · {label} {:.0}%", w.used_percent));
+            }
+        }
+    }
+    (limits.filter(|l| l.primary.is_some() || l.secondary.is_some()), line)
+}
+
+fn limits_path() -> PathBuf {
+    config::data_dir().join("claude-limits.json")
+}
+
+/// `dynamic-island hook statusline`: stores Claude limits and prints a short status line.
+pub fn statusline_hook(input: &str) {
+    let (limits, line) = from_statusline(input);
+    if let Some(l) = limits
+        && let Ok(text) = serde_json::to_string(&l)
+    {
+        let _ = fs::create_dir_all(config::data_dir());
+        let _ = fs::write(limits_path(), text);
+    }
+    println!("{line}");
+}
+
+fn claude_limits() -> Option<Limits> {
+    let text = fs::read_to_string(limits_path()).ok()?;
+    serde_json::from_str::<Limits>(&text)
+        .ok()?
+        .current(Utc::now().timestamp())
 }
 
 fn num(v: &Value, key: &str) -> u64 {
@@ -257,9 +329,13 @@ fn roots() -> (PathBuf, PathBuf) {
 fn sampler() -> impl FnMut() -> Usage {
     let (claude, codex) = roots();
     let mut reader = Reader::default();
-    move || Usage {
-        claude: reader.scan(Agent::Claude, &claude),
-        codex: reader.scan(Agent::Codex, &codex),
+    move || {
+        let mut claude = reader.scan(Agent::Claude, &claude);
+        claude.limits = claude_limits();
+        Usage {
+            claude,
+            codex: reader.scan(Agent::Codex, &codex),
+        }
     }
 }
 
@@ -276,9 +352,18 @@ impl Ai {
 
     pub fn ui(&self, ui: &mut egui::Ui, p: &Palette) {
         let usage = self.data.get();
-        ui.columns(2, |cols| {
-            agent_card(&mut cols[0], p, Agent::Claude, &usage.claude);
-            agent_card(&mut cols[1], p, Agent::Codex, &usage.codex);
+        let agents: Vec<_> = [(Agent::Claude, &usage.claude), (Agent::Codex, &usage.codex)]
+            .into_iter()
+            .filter(|(_, u)| u.found)
+            .collect();
+        if agents.is_empty() {
+            ui.label(RichText::new("No se encontró ningún agente").color(p.muted));
+            return;
+        }
+        ui.columns(agents.len(), |cols| {
+            for (col, (agent, u)) in cols.iter_mut().zip(agents) {
+                agent_card(col, p, agent, u);
+            }
         });
     }
 }
@@ -337,9 +422,11 @@ fn agent_card(ui: &mut egui::Ui, p: &Palette, agent: Agent, u: &AgentUsage) {
                         );
                     }
                 }
-                None => {
-                    ui.label(RichText::new("Límites no disponibles en local").small().color(p.muted));
+                None if agent == Agent::Claude => {
+                    let hint = "Límites: activa la statusline en Avisos → Configurar agentes";
+                    ui.label(RichText::new(hint).small().color(p.muted));
                 }
+                None => {}
             }
         });
 }
@@ -424,5 +511,34 @@ mod tests {
             resets_at: None,
         };
         assert_eq!(reset_label(&w), "5 h: 42%");
+    }
+
+    #[test]
+    fn parses_statusline_limits() {
+        let j = r#"{"model":{"display_name":"Opus"},"rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":1796000000},"seven_day":{"used_percentage":41.2,"resets_at":1796500000}}}"#;
+        let (l, line) = from_statusline(j);
+        let l = l.unwrap();
+        assert_eq!(l.primary.as_ref().unwrap().window_minutes, Some(300));
+        assert_eq!(l.secondary.as_ref().unwrap().used_percent, 41.2);
+        assert_eq!(line, "Opus · 5h 24% · 7d 41%");
+        let (none, line) = from_statusline(r#"{"model":{"display_name":"Sonnet"}}"#);
+        assert_eq!((none, line.as_str()), (None, "Sonnet"));
+    }
+
+    #[test]
+    fn expired_windows_are_dropped() {
+        let w = |t| {
+            Some(Window {
+                used_percent: 1.0,
+                window_minutes: Some(300),
+                resets_at: Some(t),
+            })
+        };
+        let l = Limits {
+            primary: w(100),
+            secondary: w(300),
+        };
+        assert_eq!(l.clone().current(200).unwrap().primary, None);
+        assert_eq!(l.current(400), None);
     }
 }

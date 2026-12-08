@@ -50,8 +50,13 @@ pub fn show(ui: &mut egui::Ui, p: &Palette) {
             .color(p.muted)
             .extra_letter_spacing(1.1)
     };
+    // Center by last frame's measured width: egui rows have no intrinsic centering.
+    let id = ui.scope_id().with("credit-width");
+    let width: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(0.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
+        ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+        let start = ui.cursor().min.x;
         heart(ui);
         ui.label(text("Desarrollado por"));
         if ui.link(text("hectorolisan").underline()).clicked() {
@@ -60,6 +65,11 @@ pub fn show(ui: &mut egui::Ui, p: &Palette) {
         ui.label(text("·"));
         if ui.button(text("</> Código")).clicked() {
             ui.ctx().open_url(egui::OpenUrl::new_tab(REPO));
+        }
+        let used = ui.min_rect().right() - start;
+        if (used - width).abs() > 0.5 {
+            ui.data_mut(|d| d.insert_temp(id, used));
+            ui.ctx().request_repaint();
         }
     });
 }

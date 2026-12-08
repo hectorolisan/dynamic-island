@@ -24,12 +24,13 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Dynamic Island")
-            .with_inner_size([360.0, 40.0])
+            .with_inner_size(app::COLLAPSED)
             .with_decorations(false)
             .with_transparent(true)
             .with_resizable(false)
             .with_always_on_top()
-            .with_taskbar(false),
+            .with_taskbar(false)
+            .with_has_shadow(false),
         ..Default::default()
     };
     eframe::run_native(
