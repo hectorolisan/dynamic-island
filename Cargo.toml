@@ -1,0 +1,18 @@
+[package]
+name = "dynamic-island"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Lightweight dynamic island for the desktop: clock, media, AI usage, notifications, clipboard and system stats"
+license = "MIT"
+repository = "https://github.com/hectorolisan/dynamic-island"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "links", "wayland", "x11"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
