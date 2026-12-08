@@ -19,6 +19,9 @@ const EXPANDED: Vec2 = vec2(560.0, 250.0);
 /// Grace period before collapsing once the pointer leaves.
 const CLOSE_DELAY: Duration = Duration::from_millis(350);
 const TOP_MARGIN: f32 = 8.0;
+/// Accent swatches per row in settings (18 colors: 2 rows).
+const SWATCH_COLUMNS: usize = 9;
+const CREDIT_HEIGHT: f32 = 22.0;
 /// Seconds for the expand/collapse animation.
 const ANIMATION: f32 = 0.22;
 
@@ -243,20 +246,25 @@ impl IslandApp {
         }
         ui.add_space(10.0);
         ui.label(RichText::new(t("Color principal", "Accent color")).color(p.fg));
-        ui.horizontal_wrapped(|ui| {
-            let theme = ui.ctx().theme();
-            for (i, (name, ..)) in theme::ACCENTS.iter().enumerate() {
-                if swatch(ui, p, theme::accent_color(i, theme), i == theme::accent())
-                    .on_hover_text(*name)
-                    .clicked()
-                {
-                    theme::set_accent(i);
-                    theme::apply_style(ui.ctx());
-                    self.state.accent = (*name).to_owned();
-                    config::save_state(&self.state);
+        let theme = ui.ctx().theme();
+        for row in 0..theme::ACCENTS.len().div_ceil(SWATCH_COLUMNS) {
+            ui.horizontal(|ui| {
+                let start = row * SWATCH_COLUMNS;
+                let end = (start + SWATCH_COLUMNS).min(theme::ACCENTS.len());
+                for i in start..end {
+                    let name = theme::ACCENTS[i].0;
+                    if swatch(ui, p, theme::accent_color(i, theme), i == theme::accent())
+                        .on_hover_text(name)
+                        .clicked()
+                    {
+                        theme::set_accent(i);
+                        theme::apply_style(ui.ctx());
+                        self.state.accent = name.to_owned();
+                        config::save_state(&self.state);
+                    }
                 }
-            }
-        });
+            });
+        }
         ui.add_space(6.0);
         let themes = theme::THEMES.map(|c| (c, theme_label(c)));
         if let Some(c) = choice(ui, p, t("Tema", "Theme"), &themes, &self.state.theme) {
@@ -299,7 +307,9 @@ impl IslandApp {
                 });
             }
         }
-        ui.with_layout(Layout::bottom_up(Align::Center), |ui| credit::show(ui, p));
+        // Pinned to the bottom when there is room, else right after the content.
+        ui.add_space((ui.available_height() - CREDIT_HEIGHT).max(10.0));
+        credit::show(ui, p);
     }
 }
 
@@ -342,7 +352,10 @@ fn choice<'a>(
 ) -> Option<&'a str> {
     let mut picked = None;
     ui.horizontal(|ui| {
-        ui.add_sized([72.0, 18.0], egui::Label::new(RichText::new(label).color(p.fg)));
+        ui.allocate_ui_with_layout(vec2(72.0, 18.0), Layout::left_to_right(Align::Center), |ui| {
+            ui.set_min_width(72.0);
+            ui.label(RichText::new(label).color(p.fg));
+        });
         for (code, name) in options {
             if ui.selectable_label(current == *code, *name).clicked() {
                 picked = Some(*code);
