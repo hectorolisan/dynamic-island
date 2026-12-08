@@ -49,6 +49,14 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   Claude lines repeat per content block: dedupe by `message.id:requestId`. Tokens include cache reads/writes.
   Codex `token_count` events give per-turn tokens and `rate_limits` (5 h / weekly). An agent is "Activo" when a log
   changed in the last 2 min. Claude limits are not in local logs.
+- `src/notify.rs`: `main` handles `dynamic-island hook claude|codex` before opening any window: it parses the
+  Claude hook stdin (`Stop`, `Notification`) or the Codex `notify` argument and appends an `Event` to
+  `<data_dir>/events.jsonl` (last 50 kept). Hooks always exit 0. The UI tails that file, merges GitHub
+  notifications, shows an 8 s toast in the pill and requests user attention for new agent events.
+- `src/github.rs`: `ureq` with native TLS + platform verifier (no bundled crypto). Token: `config.toml` →
+  `GITHUB_TOKEN` → `gh auth token` (spawned with `CREATE_NO_WINDOW` on Windows). Polled every 120 s:
+  `/notifications` and the GraphQL contribution calendar.
+- `src/config.rs`: `directories::ProjectDirs` (`dev.hectorolisan.dynamic-island`) for `config.toml` and data.
 - `src/credit.rs` draws the Canary flag pixel heart (as a plain mesh: tiny feathered rects fade out), the "Desarrollado por hectorolisan" link and the "Código" button.
 - Keep it light: no async runtime, poll data sources from background threads only when needed and call
   `request_repaint_after` instead of continuous repaints.
