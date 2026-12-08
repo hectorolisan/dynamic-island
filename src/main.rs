@@ -7,6 +7,7 @@ mod clock;
 mod config;
 mod credit;
 mod github;
+mod hotkeys;
 mod media;
 mod notify;
 mod poll;
