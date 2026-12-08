@@ -110,6 +110,14 @@ impl Pomodoro {
         self.ends_at = None;
     }
 
+    pub fn toggle(&mut self, now: Instant) {
+        if self.running() {
+            self.pause(now)
+        } else {
+            self.start(now)
+        }
+    }
+
     pub fn reset(&mut self) {
         *self = Self::default();
     }
@@ -252,6 +260,17 @@ mod tests {
         p.pause(t0 + Duration::from_secs(60));
         assert_eq!(p.remaining(t0 + Duration::from_secs(600)), Duration::from_secs(24 * 60));
         assert!(!p.running());
+    }
+
+    #[test]
+    fn toggle_starts_and_pauses() {
+        let t0 = Instant::now();
+        let mut p = Pomodoro::default();
+        p.toggle(t0);
+        assert!(p.running());
+        p.toggle(t0 + Duration::from_secs(60));
+        assert!(!p.running());
+        assert_eq!(p.remaining(t0), Duration::from_secs(24 * 60));
     }
 
     #[test]

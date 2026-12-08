@@ -4,6 +4,7 @@ use crate::{
     clipboard::Clipboard,
     clock::Clock,
     config, credit,
+    hotkeys::{self, Hotkey, Hotkeys},
     media::Media,
     notify::Notifications,
     stats::Stats,
@@ -58,6 +59,7 @@ pub fn top_center(monitor: Vec2, size: Vec2) -> egui::Pos2 {
 
 pub struct IslandApp {
     expanded: bool,
+    pinned: bool,
     settings: bool,
     last_hover: Instant,
     tab: Tab,
@@ -69,6 +71,7 @@ pub struct IslandApp {
     ai: Ai,
     notifications: Notifications,
     tray: Option<Tray>,
+    hotkeys: Option<Hotkeys>,
     visible: bool,
     autostart: bool,
 }
@@ -81,6 +84,7 @@ impl IslandApp {
         system::init_autostart();
         Self {
             expanded: false,
+            pinned: false,
             settings: false,
             last_hover: Instant::now(),
             tab: Tab::Clock,
@@ -92,6 +96,7 @@ impl IslandApp {
             ai: Ai::new(&cc.egui_ctx),
             notifications: Notifications::new(&cc.egui_ctx),
             tray: Tray::new(&cc.egui_ctx),
+            hotkeys: Hotkeys::new(&cc.egui_ctx),
             visible: true,
             autostart: system::autostart_enabled(),
         }
@@ -121,9 +126,12 @@ impl IslandApp {
         });
     }
 
-    /// Expands on hover, collapses shortly after the pointer leaves.
+    /// Expands on hover, collapses shortly after the pointer leaves. Hovering ends a hotkey pin.
     fn hover(&mut self, ctx: &egui::Context) {
-        if ctx.input(|i| i.pointer.hover_pos().is_some()) {
+        if self.pinned && ctx.input(|i| i.pointer.hover_pos().is_none()) {
+            self.expanded = true;
+        } else if ctx.input(|i| i.pointer.hover_pos().is_some()) {
+            self.pinned = false;
             self.last_hover = Instant::now();
             self.expanded = true;
         } else if self.expanded {
@@ -172,6 +180,24 @@ impl IslandApp {
         });
     }
 
+    fn hotkey(&mut self, ctx: &egui::Context, key: Hotkey) {
+        if !self.visible {
+            self.visible = true;
+            ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+        }
+        match key {
+            Hotkey::Pin => {
+                self.pinned = !self.pinned;
+                self.expanded = self.pinned;
+            }
+            Hotkey::Clipboard => {
+                (self.pinned, self.expanded, self.settings) = (true, true, false);
+                self.tab = Tab::Clipboard;
+            }
+            Hotkey::Pomodoro => self.clock.pomodoro.toggle(Instant::now()),
+        }
+    }
+
     fn settings_view(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
         let start = ui.checkbox(&mut self.autostart, t("Abrir al iniciar el sistema", "Open at login"));
         if start.changed() {
@@ -210,6 +236,16 @@ impl IslandApp {
                 }
             }
         });
+        if self.hotkeys.is_some() {
+            ui.add_space(10.0);
+            ui.label(RichText::new(t("Atajos", "Shortcuts")).color(p.fg));
+            for (keys, what) in hotkeys::hints() {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(keys).font(theme::mono(11.0)).color(p.brand));
+                    ui.label(RichText::new(what).color(p.muted));
+                });
+            }
+        }
         ui.with_layout(Layout::bottom_up(Align::Center), |ui| credit::show(ui, p));
     }
 }
@@ -249,6 +285,10 @@ impl eframe::App for IslandApp {
                 }
                 Action::Quit => ctx.send_viewport_cmd(ViewportCommand::Close),
             }
+        }
+        let keys = self.hotkeys.as_ref().map(Hotkeys::pressed).unwrap_or_default();
+        for key in keys {
+            self.hotkey(ctx, key);
         }
     }
 
