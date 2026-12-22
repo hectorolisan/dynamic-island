@@ -102,6 +102,13 @@ pub struct Entry {
     pinned: AtomicBool,
 }
 
+/// Ids are never reused and the content behind one never changes.
+impl PartialEq for Entry {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
 impl Entry {
     pub fn pinned(&self) -> bool {
         self.pinned.load(Ordering::Relaxed)
@@ -244,26 +251,54 @@ fn concealed() -> bool {
     false
 }
 
+/// Changes with every copy, so an unchanged clipboard is not read again. `None` when the system does not say.
+#[cfg(target_os = "windows")]
+fn revision() -> Option<i64> {
+    // SAFETY: no arguments.
+    let n = unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
+    (n != 0).then_some(i64::from(n))
+}
+
+#[cfg(target_os = "macos")]
+fn revision() -> Option<i64> {
+    Some(objc2_app_kit::NSPasteboard::generalPasteboard().changeCount() as i64)
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn revision() -> Option<i64> {
+    None
+}
+
 fn sampler(clear: Arc<AtomicBool>) -> impl FnMut() -> Vec<Arc<Entry>> {
     let mut board = arboard::Clipboard::new().ok();
     let mut history = History::default();
     let mut saved: Vec<String> = config::load_json(PINS);
     history.restore(saved.clone());
+    let mut seen = None;
     move || {
         if clear.swap(false, Ordering::Relaxed) {
             history.clear();
         }
-        if let Some(board) = board.as_mut().filter(|_| !concealed()) {
-            if let Ok(text) = board.get_text() {
-                if !text.trim().is_empty() {
-                    history.push(Content::Text(text));
-                }
-            } else if let Ok(img) = board.get_image() {
-                history.push(Content::Image {
-                    width: img.width,
-                    height: img.height,
-                    rgba: img.bytes.into_owned(),
-                });
+        let now = revision();
+        if (now.is_none() || now != seen)
+            && let Some(board) = board.as_mut().filter(|_| !concealed())
+        {
+            seen = now;
+            match board.get_text() {
+                Ok(text) if text.trim().is_empty() => {}
+                Ok(text) => _ = history.push(Content::Text(text)),
+                Err(arboard::Error::ClipboardOccupied) => seen = None,
+                Err(_) => match board.get_image() {
+                    Ok(img) => {
+                        _ = history.push(Content::Image {
+                            width: img.width,
+                            height: img.height,
+                            rgba: img.bytes.into_owned(),
+                        })
+                    }
+                    Err(arboard::Error::ClipboardOccupied) => seen = None,
+                    Err(_) => {}
+                },
             }
         }
         let pins = history.pins();

@@ -1,7 +1,9 @@
 use crate::config;
+use crate::poll::{self, Shared};
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 use eframe::egui;
 use std::sync::mpsc::Receiver;
+use std::time::Duration;
 
 const APP: &str = "dynamic-island";
 
@@ -164,13 +166,12 @@ pub fn keep_no_activate<T>(_window: &T) {}
 
 /// True while the window in front covers our whole monitor without a title bar: a game, a video or a browser in F11.
 #[cfg(target_os = "windows")]
-pub fn fullscreen_in_front(window: &impl raw_window_handle::HasWindowHandle) -> bool {
+fn fullscreen_in_front(own: windows::Win32::Foundation::HWND) -> bool {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
     use windows::Win32::UI::WindowsAndMessaging::{
         GWL_STYLE, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, WS_CAPTION,
     };
-    let Some(own) = hwnd(window) else { return false };
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
@@ -197,10 +198,44 @@ pub fn fullscreen_in_front(window: &impl raw_window_handle::HasWindowHandle) -> 
     rect.left <= m.left && rect.top <= m.top && rect.right >= m.right && rect.bottom >= m.bottom
 }
 
-/// Elsewhere the OS already keeps fullscreen windows above or on their own space.
+/// What the app has to react to and nothing announces.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Outside {
+    pub fullscreen: bool,
+    /// Size and place of the monitor: egui only reads it when it paints.
+    monitor: [i32; 4],
+    /// Minutes since 1970, for the clock in the pill. Also right after the computer wakes up.
+    minute: i64,
+}
+
+/// Looks outside once a second so the app can sleep until something changes.
+#[cfg(target_os = "windows")]
+pub fn outside(cc: &eframe::CreationContext<'_>) -> Option<Shared<Outside>> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+    let own = hwnd(cc)?.0 as isize;
+    let look = move || {
+        let own = HWND(own as *mut _);
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: plain queries on our own window; `info` outlives the call.
+        let _ = unsafe { GetMonitorInfoW(MonitorFromWindow(own, MONITOR_DEFAULTTONEAREST), &mut info) };
+        let m = info.rcMonitor;
+        Outside {
+            fullscreen: fullscreen_in_front(own),
+            monitor: [m.left, m.top, m.right, m.bottom],
+            minute: chrono::Utc::now().timestamp().div_euclid(60),
+        }
+    };
+    Some(poll::spawn(&cc.egui_ctx, Duration::from_secs(1), true, move || look))
+}
+
+/// Elsewhere the OS keeps fullscreen windows above or on their own space, and the clock ticks every second.
 #[cfg(not(target_os = "windows"))]
-pub fn fullscreen_in_front<T>(_window: &T) -> bool {
-    false
+pub fn outside(_cc: &eframe::CreationContext<'_>) -> Option<Shared<Outside>> {
+    None
 }
 
 /// Desktop and Start/task view windows also cover the monitor.

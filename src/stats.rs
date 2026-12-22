@@ -93,6 +93,9 @@ pub fn battery_label(state: State) -> &'static str {
     }
 }
 
+/// Slow to read (up to 30 ms) and slow to change.
+const BATTERY_EVERY: Duration = Duration::from_secs(30);
+
 fn sampler() -> impl FnMut() -> Snapshot {
     let mut sys = sysinfo::System::new().ok();
     let mut gpus = sysinfo::Gpus::new_with_refreshed_list().ok();
@@ -100,6 +103,7 @@ fn sampler() -> impl FnMut() -> Snapshot {
     let mut nets = Networks::new_with_refreshed_list().ok();
     let io = DiskRefreshKind::nothing().with_io_usage();
     let mut disks = Disks::new_with_refreshed_list_specifics(io).ok();
+    let (mut battery, mut battery_at) = (None, None::<Instant>);
     let mut last = Instant::now();
     move || {
         let mut snap = Snapshot::default();
@@ -140,13 +144,17 @@ fn sampler() -> impl FnMut() -> Snapshot {
             gpus.refresh(false);
             snap.gpu = gpus.iter().filter_map(|g| g.usage()).reduce(f32::max);
         }
-        snap.battery = batteries
-            .as_ref()
-            .and_then(|m| m.batteries().ok()?.flatten().next())
-            .map(|b| Battery {
-                percent: b.state_of_charge().value * 100.0,
-                state: b.state(),
-            });
+        if battery_at.is_none_or(|at| at.elapsed() >= BATTERY_EVERY) {
+            battery_at = Some(Instant::now());
+            battery = batteries
+                .as_ref()
+                .and_then(|m| m.batteries().ok()?.flatten().next())
+                .map(|b| Battery {
+                    percent: b.state_of_charge().value * 100.0,
+                    state: b.state(),
+                });
+        }
+        snap.battery = battery.clone();
         snap
     }
 }

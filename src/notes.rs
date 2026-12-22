@@ -55,9 +55,11 @@ impl Notes {
     }
 
     /// Saves once the typing pauses.
-    pub fn update(&mut self) {
-        if self.edited.is_some_and(|at| at.elapsed() >= SAVE_AFTER) {
-            self.save();
+    pub fn update(&mut self, ctx: &egui::Context) {
+        let Some(at) = self.edited else { return };
+        match SAVE_AFTER.checked_sub(at.elapsed()) {
+            Some(wait) if !wait.is_zero() => ctx.request_repaint_after(wait),
+            _ => self.save(),
         }
     }
 

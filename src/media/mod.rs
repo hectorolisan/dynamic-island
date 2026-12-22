@@ -72,7 +72,7 @@ fn minutes(secs: f64) -> String {
 }
 
 /// Everything that can be shown, and the one that is.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Players {
     /// Source and name.
     pub list: Vec<(String, String)>,
@@ -92,7 +92,7 @@ fn chosen<'a>(pick: &Chosen, mut sources: impl Iterator<Item = &'a String>) -> O
 }
 
 /// Decoded cover, RGBA8.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Art {
     pub id: u64,
     pub width: usize,

@@ -30,8 +30,8 @@ impl<T: Clone> Shared<T> {
 }
 
 /// Builds a sampler on its own thread (OS handles may not be `Send`), runs it every `every`
-/// while active and repaints when a value lands.
-pub fn spawn<T: Default + Send + 'static, F: FnMut() -> T>(
+/// while active and repaints when the value changes.
+pub fn spawn<T: Default + Clone + PartialEq + Send + 'static, F: FnMut() -> T>(
     ctx: &egui::Context,
     every: Duration,
     active: bool,
@@ -43,9 +43,13 @@ pub fn spawn<T: Default + Send + 'static, F: FnMut() -> T>(
     let handle = std::thread::spawn(move || {
         let mut f = make();
         loop {
-            if on.load(Ordering::Relaxed) {
-                let value = f();
-                *out.lock().unwrap_or_else(PoisonError::into_inner) = value;
+            if !on.load(Ordering::Relaxed) {
+                std::thread::park();
+                continue;
+            }
+            let value = f();
+            let old = std::mem::replace(&mut *out.lock().unwrap_or_else(PoisonError::into_inner), value.clone());
+            if old != value {
                 ctx.request_repaint();
             }
             std::thread::park_timeout(every);
@@ -86,5 +90,25 @@ mod tests {
         assert_eq!(calls.load(Ordering::Relaxed), 0);
         shared.set_active(true);
         assert!(wait_until(|| shared.get() == 1), "resume must sample immediately");
+    }
+
+    #[test]
+    fn repaints_only_when_the_value_changes() {
+        for (value, expected) in [(0, 0), (7, 1)] {
+            let (calls, repaints) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+            let (counter, painted) = (calls.clone(), repaints.clone());
+            let ctx = egui::Context::default();
+            ctx.set_request_repaint_callback(move |_| {
+                painted.fetch_add(1, Ordering::Relaxed);
+            });
+            let _shared = spawn(&ctx, Duration::from_millis(1), true, move || {
+                move || {
+                    counter.fetch_add(1, Ordering::Relaxed);
+                    value
+                }
+            });
+            assert!(wait_until(|| calls.load(Ordering::Relaxed) >= 4));
+            assert_eq!(repaints.load(Ordering::Relaxed), expected);
+        }
     }
 }

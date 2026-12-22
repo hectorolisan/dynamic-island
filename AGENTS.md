@@ -48,15 +48,16 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   empty for the OS locale via `sys-locale`; Spanish for `es-*`, English otherwise) is applied in `main`, so hook events
   are stored in the chosen language too. Every visible string goes through `t`.
 - `src/clock.rs`: local time/date (`chrono`, Spanish names or chrono's English format) and `Pomodoro` (25/5/15, long break every 4 rounds).
-  Time-dependent logic takes `Instant` arguments so tests need no sleeping. `Clock::update` repaints once a second.
+  Time-dependent logic takes `Instant` arguments so tests need no sleeping. `Clock::update` repaints once a second only while seconds are on screen
+  or the pomodoro runs (Windows; elsewhere always).
 - `src/poll.rs`: `poll::spawn(ctx, every, active, make)` builds a sampler inside its own thread (OS handles such as GPU or
-  battery managers are not `Send`), stores each value in `Shared<T>` and repaints. UI reads with `Shared::get`. `Shared::set_active(false)` pauses sampling (the thread parks);
+  battery managers are not `Send`), stores each value in `Shared<T>` and repaints only when it changed. UI reads with `Shared::get`. `Shared::set_active(false)` pauses sampling (the thread parks);
   resuming unparks it for an immediate value. Stats, AI and media only sample while their tab is on screen;
   clipboard and notifications always run.
 - `src/stats.rs`: `sysinfo` (no `component`/`user` features) and `starship-battery`, sampled every 2 s: gauges, traffic of the busiest
   network card, disk activity and the top apps (`top_apps` adds up processes by name). Missing data
   shows `N/D`.
-- `src/clipboard.rs`: `arboard` polled every 1 s into `History` (newest first, deduped by hash, 30 entries).
+- `src/clipboard.rs`: `arboard` polled every 1 s (read only when `revision` changed) into `History` (newest first, deduped by hash, 30 entries).
   `looks_like_code` scores symbols/keywords/indentation to tag `Kind::Code`. Image textures are cached by entry id
   and pruned when entries leave the history. Clicking an entry writes it back with a UI-thread `arboard::Clipboard`.
   Content tagged by password managers is skipped (`ExcludeClipboardContentFromMonitorProcessing` on Windows,
@@ -90,7 +91,7 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   (browser media is not visible there). Commands run on a short-lived thread. `Players` lists every player and
   the one shown (`Chosen`: the user's pick until it goes away); `Timeline` is sampled and the UI fills in between; clicking the bar seeks.
 - `src/ai.rs`: scans `~/.claude/projects/**/*.jsonl` (`CLAUDE_CONFIG_DIR`) and `~/.codex/sessions/**/*.jsonl`
-  (`CODEX_HOME`) every 30 s, files touched in the last 8 days only, re-parsing a file only when its mtime changes.
+  (`CODEX_HOME`) every 30 s, files touched in the last 8 days only, reading only what was added to a file when its mtime changes (`Log`).
   Claude lines repeat per content block: dedupe by `message.id:requestId`. Tokens include cache reads/writes.
   Codex `token_count` events give per-turn tokens and `rate_limits` (5 h / weekly). An agent is "Activo" when a log
   changed in the last 2 min. Claude limits are not in local logs: `src/claude_api.rs` fetches them when the AI tab opens (a poller with a 24 h
@@ -114,8 +115,9 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   release run (marker file in the data dir, never in debug builds); the "Inicio" checkbox in the expanded header
   toggles it afterwards. Tray (`tray-icon`; on Linux the `ksni` backend, StatusNotifierItem over D-Bus, keeps GTK out) sends `Action`s through a
   channel drained in `App::logic`, which runs even while the window is hidden.
-- `system::fullscreen_in_front` (Windows): the foreground window covers our monitor and has no caption. `App::logic` checks it once a
-  second and hides the viewport (`covered`, apart from the user's `visible`), unless `State::over_fullscreen` is on. macOS spaces and
+- `system::fullscreen_in_front` (Windows): the foreground window covers our monitor and has no caption. `system::outside` looks once a
+  second from its own thread (also at the monitor size and the minute, so the collapsed pill sleeps until one changes) and
+  `App::logic` hides the viewport (`covered`, apart from the user's `visible`), unless `State::over_fullscreen` is on. macOS spaces and
   Linux window managers already do this.
 - `src/hotkeys.rs`: `global-hotkey` registers Ctrl+Alt+Space (pin expanded until pressed again or hovered),
   Ctrl+Alt+V (clipboard tab) and Ctrl+Alt+P (pomodoro start/pause); events go through a channel drained in

@@ -155,13 +155,16 @@ pub struct Clock {
 }
 
 impl Clock {
-    pub fn update(&mut self, ctx: &egui::Context) {
+    /// `seconds`: they are on screen. The minute alone comes from `system::Outside` where there is one.
+    pub fn update(&mut self, ctx: &egui::Context, seconds: bool) {
         if self.pomodoro.tick(Instant::now()).is_some() {
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
                 egui::UserAttentionType::Informational,
             ));
         }
-        ctx.request_repaint_after(Duration::from_secs(1));
+        if seconds || self.pomodoro.running() || !cfg!(target_os = "windows") {
+            ctx.request_repaint_after(Duration::from_secs(1));
+        }
     }
 
     /// One text job so the pill can center it as a single label.

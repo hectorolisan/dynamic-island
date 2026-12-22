@@ -262,9 +262,13 @@ impl Reminders {
     }
 
     /// Moves due reminders to the alerts, where they show up as a toast. Ones missed while the app was closed too.
-    pub fn update(&mut self) {
+    pub fn update(&mut self, ctx: &egui::Context) {
+        let Some(next) = self.list.first() else { return };
         let now = Local::now().naive_local();
-        if self.list.first().is_none_or(|r| r.at > now) {
+        if let Ok(wait) = (next.at - now).to_std()
+            && !wait.is_zero()
+        {
+            ctx.request_repaint_after(wait);
             return;
         }
         for r in self.list.extract_if(.., |r| r.at <= now) {

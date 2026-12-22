@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -131,6 +132,10 @@ fn timestamp(v: &Value) -> Option<DateTime<Utc>> {
 
 /// Claude Code logs one line per content block: the key dedupes them.
 pub fn parse_claude(line: &str) -> Option<(String, Record)> {
+    // Most lines are messages without usage, and long: skip them before parsing.
+    if !line.contains("\"usage\"") {
+        return None;
+    }
     let v: Value = serde_json::from_str(line).ok()?;
     let msg = v.get("message")?;
     let usage = msg.get("usage")?;
@@ -168,6 +173,9 @@ fn window(v: Option<&Value>) -> Option<Window> {
 
 /// Codex rollout `token_count` event: per-turn tokens and the latest rate limits.
 pub fn parse_codex(line: &str) -> Option<(Record, Option<Limits>)> {
+    if !line.contains("\"token_count\"") {
+        return None;
+    }
     let v: Value = serde_json::from_str(line).ok()?;
     let payload = v.get("payload")?;
     if payload.get("type")?.as_str()? != "token_count" {
@@ -257,10 +265,40 @@ fn jsonl_files(dir: &Path, out: &mut Vec<(PathBuf, SystemTime)>) {
 
 type Parsed = (Vec<(String, Record)>, Option<(DateTime<Utc>, Limits)>);
 
-/// Re-reads only files whose mtime changed since the last poll.
+/// What was already read of a log: they only grow, and the big ones reach tens of MB.
+#[derive(Default)]
+struct Log {
+    modified: Option<SystemTime>,
+    /// Bytes read, up to the end of the last whole line.
+    read: u64,
+    parsed: Parsed,
+}
+
+impl Log {
+    fn update(&mut self, agent: Agent, path: &Path) -> std::io::Result<()> {
+        let mut file = fs::File::open(path)?;
+        if file.metadata()?.len() < self.read {
+            *self = Self::default();
+        }
+        file.seek(SeekFrom::Start(self.read))?;
+        let mut new = Vec::new();
+        file.read_to_end(&mut new)?;
+        // The last line may be half written: leave it for the next time.
+        new.truncate(new.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1));
+        let (recs, limits) = parse_file(agent, &String::from_utf8_lossy(&new));
+        self.read += new.len() as u64;
+        self.parsed.0.extend(recs);
+        if limits.is_some() {
+            self.parsed.1 = limits;
+        }
+        Ok(())
+    }
+}
+
+/// Reads only what was added to the files whose mtime changed since the last poll.
 #[derive(Default)]
 struct Reader {
-    cache: HashMap<PathBuf, (SystemTime, Parsed)>,
+    cache: HashMap<PathBuf, Log>,
 }
 
 impl Reader {
@@ -277,14 +315,11 @@ impl Reader {
         let mut records = Vec::new();
         let mut latest: Option<(DateTime<Utc>, Limits)> = None;
         for (path, modified) in files {
-            let stale = self.cache.get(&path).is_none_or(|(m, _)| *m != modified);
-            if stale {
-                let parsed = fs::read_to_string(&path)
-                    .map(|t| parse_file(agent, &t))
-                    .unwrap_or_default();
-                self.cache.insert(path.clone(), (modified, parsed));
+            let log = self.cache.entry(path.clone()).or_default();
+            if log.modified != Some(modified) && log.update(agent, &path).is_ok() {
+                log.modified = Some(modified);
             }
-            let (recs, limits) = &self.cache[&path].1;
+            let (recs, limits) = &log.parsed;
             for (key, r) in recs {
                 if key.is_empty() || seen.insert(key.clone()) {
                     records.push(r.clone());
@@ -483,6 +518,31 @@ mod tests {
         assert_eq!(l.primary.unwrap().used_percent, 42.5);
         assert_eq!(l.secondary.unwrap().window_minutes, Some(10080));
         assert!(parse_codex(r#"{"type":"event_msg","payload":{"type":"agent_message"}}"#).is_none());
+    }
+
+    #[test]
+    fn grown_logs_are_read_from_where_they_were_left() {
+        let line = |id: u32, tokens: u32| {
+            format!(
+                r#"{{"timestamp":"2026-12-22T10:00:00Z","requestId":"r","message":{{"id":"{id}","usage":{{"input_tokens":{tokens}}}}}}}"#
+            )
+        };
+        let path = std::env::temp_dir().join(format!("island-log-{}.jsonl", std::process::id()));
+        let tokens = |log: &Log| log.parsed.0.iter().map(|(_, r)| r.tokens).collect::<Vec<_>>();
+        let mut log = Log::default();
+        let second = line(2, 20);
+        let (half, rest) = second.split_at(40);
+        fs::write(&path, format!("{}\n{half}", line(1, 10))).unwrap();
+        log.update(Agent::Claude, &path).unwrap();
+        assert_eq!(tokens(&log), [10]);
+        fs::write(&path, format!("{}\n{half}{rest}\n", line(1, 10))).unwrap();
+        log.update(Agent::Claude, &path).unwrap();
+        assert_eq!(tokens(&log), [10, 20]);
+        // A shorter file is another one: start over.
+        fs::write(&path, format!("{}\n", line(3, 5))).unwrap();
+        log.update(Agent::Claude, &path).unwrap();
+        assert_eq!(tokens(&log), [5]);
+        let _ = fs::remove_file(&path);
     }
 
     #[test]

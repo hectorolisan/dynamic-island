@@ -12,10 +12,11 @@ use crate::{
     media::Media,
     notes::Notes,
     notify::Notifications,
+    poll::Shared,
     reminders::Reminders,
     search::Search,
     stats::Stats,
-    system::{self, Action, Tray},
+    system::{self, Action, Outside, Tray},
     theme,
     update::Update,
     usage::Usage,
@@ -42,8 +43,6 @@ const ANIMATION: f32 = 0.22;
 
 /// Time for the OS to hand over the keyboard after a click on a text field.
 const FOCUS_GRACE: Duration = Duration::from_millis(500);
-/// How often to look for a fullscreen app in front.
-const COVER_CHECK: Duration = Duration::from_secs(1);
 /// The OS may shove windows around right after a display change: keep placing the island for this long.
 const SETTLE: Duration = Duration::from_secs(1);
 
@@ -195,7 +194,7 @@ pub struct IslandApp {
     visible: bool,
     /// Hidden for now behind a fullscreen app.
     covered: bool,
-    checked_cover: Instant,
+    outside: Option<Shared<Outside>>,
     /// A text field has the keyboard: since when, and the window that had it before.
     typing: Option<(Instant, isize)>,
     autostart: bool,
@@ -241,7 +240,7 @@ impl IslandApp {
             hotkeys: Hotkeys::new(&cc.egui_ctx),
             visible: true,
             covered: false,
-            checked_cover: Instant::now(),
+            outside: system::outside(cc),
             typing: None,
             autostart: system::autostart_enabled(),
         }
@@ -256,8 +255,12 @@ impl IslandApp {
         if self.placed_for.is_some_and(|(m, _)| m != monitor) {
             self.monitor_changed = Instant::now();
         }
-        if self.placed_for == Some((monitor, size)) && self.monitor_changed.elapsed() > SETTLE {
+        let settling = self.monitor_changed.elapsed() <= SETTLE;
+        if self.placed_for == Some((monitor, size)) && !settling {
             return;
+        }
+        if settling {
+            ctx.request_repaint_after(SETTLE / 2);
         }
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
         ctx.send_viewport_cmd(ViewportCommand::OuterPosition(place(
@@ -453,18 +456,12 @@ impl IslandApp {
     }
 
     /// Hides the island behind fullscreen apps and brings it back after.
-    fn check_cover(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
-        if self.checked_cover.elapsed() < COVER_CHECK {
-            return;
-        }
-        self.checked_cover = Instant::now();
-        let covered = !self.state.over_fullscreen && !self.pinned && system::fullscreen_in_front(frame);
+    fn check_cover(&mut self, ctx: &egui::Context) {
+        let fullscreen = self.outside.as_ref().is_some_and(|o| o.get().fullscreen);
+        let covered = fullscreen && !self.state.over_fullscreen && !self.pinned;
         if covered != self.covered {
             self.covered = covered;
             self.show_window(ctx);
-        }
-        if self.covered {
-            ctx.request_repaint_after(COVER_CHECK);
         }
     }
 
@@ -689,7 +686,7 @@ fn swatch(ui: &mut egui::Ui, p: &theme::Palette, index: usize, theme: egui::Them
 }
 
 impl eframe::App for IslandApp {
-    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let actions = self.tray.as_ref().map(Tray::actions).unwrap_or_default();
         for action in actions {
             match action {
@@ -704,9 +701,9 @@ impl eframe::App for IslandApp {
         for key in keys {
             self.hotkey(ctx, key);
         }
-        self.check_cover(ctx, frame);
-        self.reminders.update();
-        self.notes.update();
+        self.check_cover(ctx);
+        self.reminders.update(ctx);
+        self.notes.update(ctx);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -729,7 +726,7 @@ impl eframe::App for IslandApp {
             egui::emath::easing::cubic_out,
         );
         self.place_window(&ctx, t);
-        self.clock.update(&ctx);
+        self.clock.update(&ctx, self.expanded);
         self.notifications.update(&ctx);
         if !shown_tabs(&self.state.hidden).contains(&self.tab) {
             self.tab = Tab::Clock;
