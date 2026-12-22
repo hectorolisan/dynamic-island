@@ -112,9 +112,9 @@ impl Tab {
             Tab::Clock => t("Reloj", "Clock"),
             Tab::Search => t("Buscar", "Search"),
             Tab::Controls => t("Controles", "Controls"),
-            Tab::Agenda => t("Agenda", "Agenda"),
+            Tab::Agenda => t("Agenda", "Calendar"),
             Tab::Notes => t("Notas", "Notes"),
-            Tab::Media => "Media",
+            Tab::Media => t("Multimedia", "Media"),
             Tab::Ai => t("IA", "AI"),
             Tab::Notifications => t("Avisos", "Alerts"),
             Tab::Clipboard => t("Portapapeles", "Clipboard"),
@@ -551,7 +551,7 @@ impl IslandApp {
             p,
             p.tint("green"),
             t("Idioma", "Language"),
-            &i18n::CHOICES,
+            &i18n::choices(),
             &self.state.lang,
         ) {
             i18n::set(i18n::resolve(c));

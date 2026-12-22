@@ -119,7 +119,7 @@ pub fn app_name(id: &str) -> String {
         ("chrome", "Chrome"),
         ("firefox", "Firefox"),
         ("308046b0af4a39cb", "Firefox"),
-        ("zunemusic", "Reproductor multimedia"),
+        ("zunemusic", t("Reproductor multimedia", "Media Player")),
         ("vlc", "VLC"),
     ];
     if let Some((_, name)) = known.iter().find(|(k, _)| lower.contains(k)) {

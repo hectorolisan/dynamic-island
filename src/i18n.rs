@@ -7,7 +7,9 @@ pub enum Lang {
 }
 
 /// Choices stored in `state.toml`: empty follows the OS.
-pub const CHOICES: [(&str, &str); 3] = [("", "Sistema / System"), ("es", "Español"), ("en", "English")];
+pub fn choices() -> [(&'static str, &'static str); 3] {
+    [("", t("Sistema", "System")), ("es", "Español"), ("en", "English")]
+}
 
 static LANG: AtomicU8 = AtomicU8::new(0);
 
