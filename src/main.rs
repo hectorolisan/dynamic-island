@@ -21,6 +21,8 @@ mod poll;
 mod reminders;
 mod search;
 mod stats;
+#[cfg(target_os = "windows")]
+mod switches;
 mod system;
 mod theme;
 mod update;

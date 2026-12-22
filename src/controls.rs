@@ -1,4 +1,4 @@
-//! Volume, brightness, Wi-Fi and Bluetooth. What a machine does not have is not shown.
+//! Volume, brightness, radios, night light and which screens are on. What a machine does not have is not shown.
 use crate::i18n::t;
 use crate::icons::Icon;
 use crate::poll::{self, Shared};
@@ -11,6 +11,28 @@ use std::time::{Duration, Instant};
 /// How long a change made here is trusted over what the system says: radios and drivers take a moment.
 const SETTLE: Duration = Duration::from_secs(3);
 
+/// What is shown when there is a second screen, like Win+P.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Display {
+    Main,
+    Duplicate,
+    Extend,
+    Second,
+}
+
+impl Display {
+    pub const ALL: [Self; 4] = [Self::Main, Self::Duplicate, Self::Extend, Self::Second];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Main => t("Solo PC", "PC only"),
+            Self::Duplicate => t("Duplicar", "Duplicate"),
+            Self::Extend => t("Ampliar", "Extend"),
+            Self::Second => t("Solo la segunda", "Second only"),
+        }
+    }
+}
+
 /// Levels go from 0 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Levels {
@@ -19,6 +41,9 @@ struct Levels {
     brightness: Option<f32>,
     wifi: Option<bool>,
     bluetooth: Option<bool>,
+    airplane: Option<bool>,
+    night_light: Option<bool>,
+    display: Option<Display>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,6 +53,9 @@ enum Set {
     Brightness(f32),
     Wifi(bool),
     Bluetooth(bool),
+    Airplane(bool),
+    NightLight(bool),
+    Display(Display),
 }
 
 impl Levels {
@@ -38,6 +66,9 @@ impl Levels {
             Set::Brightness(v) => self.brightness = Some(v),
             Set::Wifi(on) => self.wifi = Some(on),
             Set::Bluetooth(on) => self.bluetooth = Some(on),
+            Set::Airplane(on) => self.airplane = Some(on),
+            Set::NightLight(on) => self.night_light = Some(on),
+            Set::Display(d) => self.display = Some(d),
         }
     }
 }
@@ -55,6 +86,7 @@ fn latest(sets: impl Iterator<Item = Set>) -> Vec<Set> {
 #[cfg(target_os = "windows")]
 mod platform {
     use super::{Levels, Set};
+    use crate::switches;
     use windows::Devices::Radios::{Radio, RadioAccessStatus, RadioKind, RadioState};
     use windows::Win32::Devices::Display::{
         DISPLAY_BRIGHTNESS, IOCTL_VIDEO_QUERY_DISPLAY_BRIGHTNESS, IOCTL_VIDEO_SET_DISPLAY_BRIGHTNESS,
@@ -193,6 +225,9 @@ mod platform {
             brightness: Panel::open().and_then(|p| p.get()).ok(),
             wifi: on(RadioKind::WiFi),
             bluetooth: on(RadioKind::Bluetooth),
+            airplane: switches::airplane(),
+            night_light: switches::night_light(),
+            display: switches::display(),
         }
     }
 
@@ -207,6 +242,12 @@ mod platform {
     }
 
     pub fn write(set: Set) {
+        match set {
+            Set::Airplane(on) => return switches::set_airplane(on),
+            Set::NightLight(on) => return switches::set_night_light(on),
+            Set::Display(d) => return switches::set_display(d),
+            _ => {}
+        }
         // SAFETY: calls on a live interface; no event context.
         let _ = unsafe {
             match set {
@@ -218,6 +259,7 @@ mod platform {
                 Set::Brightness(v) => Panel::open().and_then(|p| p.set(v)),
                 Set::Wifi(on) => switch(RadioKind::WiFi, on),
                 Set::Bluetooth(on) => switch(RadioKind::Bluetooth, on),
+                _ => Ok(()),
             }
         };
     }
@@ -275,7 +317,7 @@ mod platform {
                 .as_deref()
                 .and_then(super::parse_brightnessctl),
             wifi: run("nmcli", &["-t", "radio", "wifi"]).map(|s| s == "enabled"),
-            bluetooth: None,
+            ..Default::default()
         }
     }
 
@@ -297,7 +339,7 @@ mod platform {
             Set::Wifi(on) => {
                 run("nmcli", &["radio", "wifi", if on { "on" } else { "off" }]);
             }
-            Set::Bluetooth(_) => {}
+            _ => {}
         }
     }
 }
@@ -377,18 +419,34 @@ impl Controls {
             sets.extend(level.map(Set::Brightness));
         }
         ui.add_space(6.0);
+        let switch = |on: Option<bool>, set: fn(bool) -> Set| on.map(|on| (on, set(!on)));
+        let toggles = [
+            (switch(now.wifi, Set::Wifi), Icon::Wifi, "Wi-Fi"),
+            (switch(now.bluetooth, Set::Bluetooth), Icon::Bluetooth, "Bluetooth"),
+            (
+                switch(now.airplane, Set::Airplane),
+                Icon::Plane,
+                t("Modo avión", "Airplane mode"),
+            ),
+            (
+                switch(now.night_light, Set::NightLight),
+                Icon::Moon,
+                t("Luz nocturna", "Night light"),
+            ),
+        ];
         ui.horizontal(|ui| {
-            if let Some(on) = now.wifi
-                && toggle(ui, p, Icon::Wifi, "Wi-Fi", on)
-            {
-                sets.push(Set::Wifi(!on));
-            }
-            if let Some(on) = now.bluetooth
-                && toggle(ui, p, Icon::Bluetooth, "Bluetooth", on)
-            {
-                sets.push(Set::Bluetooth(!on));
+            let width = (ui.available_width() - 3.0 * ui.spacing().item_spacing.x) / 4.0;
+            for (switch, icon, name) in toggles {
+                if let Some((on, set)) = switch
+                    && toggle(ui, p, icon, name, on, width)
+                {
+                    sets.push(set);
+                }
             }
         });
+        if let Some(display) = now.display {
+            sets.extend(displays(ui, p, display).map(Set::Display));
+        }
         if now == Levels::default() {
             let text = t(
                 "No hay nada que controlar en este equipo",
@@ -427,8 +485,8 @@ fn level(ui: &mut egui::Ui, p: &Palette, icon: Icon, name: &str, value: f32, dim
     out
 }
 
-fn toggle(ui: &mut egui::Ui, p: &Palette, icon: Icon, name: &str, on: bool) -> bool {
-    let (rect, response) = ui.allocate_exact_size(vec2(150.0, 40.0), Sense::click());
+fn toggle(ui: &mut egui::Ui, p: &Palette, icon: Icon, name: &str, on: bool, width: f32) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 40.0), Sense::click());
     let (fill, color) = if on { (p.brand, p.bg) } else { (p.card, p.muted) };
     let painter = ui.painter();
     painter.rect(
@@ -439,10 +497,29 @@ fn toggle(ui: &mut egui::Ui, p: &Palette, icon: Icon, name: &str, on: bool) -> b
         egui::StrokeKind::Inside,
     );
     let left = rect.left_center();
-    icon.paint(painter, left + vec2(22.0, 0.0), 18.0, color);
-    let font = FontId::proportional(13.0);
-    painter.text(left + vec2(42.0, 0.0), Align2::LEFT_CENTER, name, font, color);
+    icon.paint(painter, left + vec2(20.0, 0.0), 16.0, color);
+    let font = FontId::proportional(12.0);
+    painter.text(left + vec2(36.0, 0.0), Align2::LEFT_CENTER, name, font, color);
     response.clicked()
+}
+
+/// The four modes of a second screen; returns the one clicked.
+fn displays(ui: &mut egui::Ui, p: &Palette, now: Display) -> Option<Display> {
+    let mut picked = None;
+    widgets::card(ui, p, 10, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            let (rect, response) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
+            Icon::Screens.paint(ui.painter(), rect.center(), 18.0, p.fg);
+            response.on_hover_text(t("Pantalla con cable", "Wired display"));
+            for display in Display::ALL {
+                if ui.selectable_label(display == now, display.label()).clicked() && display != now {
+                    picked = Some(display);
+                }
+            }
+        });
+    });
+    picked
 }
 
 #[cfg(test)]
