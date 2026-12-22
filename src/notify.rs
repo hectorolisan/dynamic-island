@@ -41,62 +41,19 @@ pub struct Event {
     pub detail: String,
 }
 
-fn project(cwd: Option<&str>) -> String {
+pub fn project(cwd: Option<&str>) -> String {
     cwd.and_then(|c| Path::new(c).file_name())
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default()
 }
 
-fn short(s: &str, max: usize) -> String {
+pub fn short(s: &str, max: usize) -> String {
     let line = s.lines().next().unwrap_or_default();
     if line.chars().count() > max {
         format!("{}…", line.chars().take(max).collect::<String>())
     } else {
         line.to_owned()
     }
-}
-
-/// Claude Code `Stop` / `Notification` hook input (stdin).
-pub fn from_claude(json: &str, now: DateTime<Utc>) -> Option<Event> {
-    let v: Value = serde_json::from_str(json).ok()?;
-    let proj = project(v.get("cwd").and_then(Value::as_str));
-    let (kind, title, detail) = match v.get("hook_event_name")?.as_str()? {
-        "Stop" => {
-            let last = v
-                .get("last_assistant_message")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            (
-                Kind::Done,
-                t("Claude terminó", "Claude finished").to_owned(),
-                short(last, 80),
-            )
-        }
-        "Notification" => {
-            let msg = v
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or(t("Claude espera tu respuesta", "Claude is waiting for you"));
-            (
-                Kind::Waiting,
-                t("Claude espera", "Claude is waiting").to_owned(),
-                short(msg, 80),
-            )
-        }
-        _ => return None,
-    };
-    let detail = if proj.is_empty() {
-        detail
-    } else {
-        format!("{proj} · {detail}")
-    };
-    Some(Event {
-        ts: now,
-        source: Source::Claude,
-        kind,
-        title,
-        detail,
-    })
 }
 
 /// Codex `notify` program argument.
@@ -173,7 +130,7 @@ pub fn read_events(text: &str) -> Vec<Event> {
     events
 }
 
-/// `dynamic-island hook claude` (JSON on stdin) or `dynamic-island hook codex '<json>'`.
+/// `dynamic-island hook codex '<json>'`.
 /// `hook notify --title T [--body B] [--kind done|waiting|info]`, for any script or tool.
 pub fn from_args(args: &[String], now: DateTime<Utc>) -> Option<Event> {
     let (mut title, mut body, mut kind) = (None, String::new(), Kind::Info);
@@ -205,11 +162,6 @@ pub fn from_args(args: &[String], now: DateTime<Utc>) -> Option<Event> {
 pub fn run_hook(args: &[String]) -> i32 {
     let now = Utc::now();
     let event = match args.first().map(String::as_str) {
-        Some("claude") => {
-            let mut input = String::new();
-            let _ = std::io::stdin().read_to_string(&mut input);
-            from_claude(&input, now)
-        }
         Some("codex") => args.get(1).and_then(|j| from_codex(j, now)),
         Some("notify") => from_args(&args[1..], now),
         Some("statusline") => {
@@ -241,7 +193,11 @@ fn sampler() -> impl FnMut() -> Feed {
     let mut gh = github::Client::new(config::load().github_token);
     let mut last_gh: Option<std::time::Instant> = None;
     let mut activity = None;
+    let mut claude = crate::sessions::Watcher::default();
     move || {
+        for e in claude.poll(Utc::now()) {
+            let _ = append(&path, &e);
+        }
         let m = fs::metadata(&path).and_then(|m| m.modified()).ok();
         if m != modified {
             modified = m;
@@ -474,20 +430,6 @@ mod tests {
     fn sources_have_marks() {
         assert_eq!(source_mark(Source::Claude).0, "C");
         assert_eq!(source_mark(Source::GitHub).1, "violet");
-    }
-
-    #[test]
-    fn claude_stop_and_notification() {
-        let stop =
-            r#"{"hook_event_name":"Stop","cwd":"/home/u/dev/island","last_assistant_message":"Listo.\nDetalles"}"#;
-        let e = from_claude(stop, now()).unwrap();
-        assert_eq!(
-            (e.kind, e.title.as_str(), e.detail.as_str()),
-            (Kind::Done, "Claude terminó", "island · Listo.")
-        );
-        let wait = r#"{"hook_event_name":"Notification","message":"Claude needs your permission"}"#;
-        assert_eq!(from_claude(wait, now()).unwrap().kind, Kind::Waiting);
-        assert!(from_claude(r#"{"hook_event_name":"PreToolUse"}"#, now()).is_none());
     }
 
     #[test]

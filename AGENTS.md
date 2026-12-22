@@ -97,8 +97,10 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   period, woken by `set_active`) from `api.anthropic.com/api/oauth/usage` with the CLI login in `.credentials.json`,
   refreshing at `platform.claude.com/v1/oauth/token` and writing the rotated tokens back. Fallback: `hook statusline` (Claude Code `statusLine` command) writes `rate_limits` to
   `<data_dir>/claude-limits.json`; expired windows are dropped. Agents not installed are hidden.
-- `src/notify.rs`: `main` handles `dynamic-island hook claude|codex` before opening any window: it parses the
-  Claude hook stdin (`Stop`, `Notification`), the Codex `notify` argument or `hook notify --title --body --kind` and appends an `Event` to
+- `src/sessions.rs`: Claude Code alerts without hooks. Reads `~/.claude/sessions/<pid>.json` every 2 s from the alerts poller: `busy` to `idle` is
+  a finished turn, `waiting` needs the user. The file is undocumented (its values are those of `claude agents --json`), so anything unknown is silent.
+- `src/notify.rs`: `main` handles `dynamic-island hook codex|notify` before opening any window: it parses the
+  Codex `notify` argument or `hook notify --title --body --kind` and appends an `Event` to
   `<data_dir>/events.jsonl` with a single `O_APPEND` write (concurrent hooks never clobber each other); the app
   compacts it to the last 50 on startup. Hooks always exit 0. The UI tails that file, merges GitHub
   notifications, shows an 8 s toast in the pill and requests user attention for new agent events.
