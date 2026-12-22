@@ -20,6 +20,7 @@ mod reminders;
 mod stats;
 mod system;
 mod theme;
+mod update;
 mod widgets;
 
 use eframe::egui;
