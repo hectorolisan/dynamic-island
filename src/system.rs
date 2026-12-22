@@ -1,9 +1,8 @@
 use crate::config;
-use crate::poll::{self, Shared};
+use crate::poll::Shared;
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 use eframe::egui;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
 
 const APP: &str = "dynamic-island";
 
@@ -199,6 +198,7 @@ fn fullscreen_in_front(own: windows::Win32::Foundation::HWND) -> bool {
 }
 
 /// What the app has to react to and nothing announces.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Outside {
     pub fullscreen: bool,
@@ -229,7 +229,8 @@ pub fn outside(cc: &eframe::CreationContext<'_>) -> Option<Shared<Outside>> {
             minute: chrono::Utc::now().timestamp().div_euclid(60),
         }
     };
-    Some(poll::spawn(&cc.egui_ctx, Duration::from_secs(1), true, move || look))
+    let every = std::time::Duration::from_secs(1);
+    Some(crate::poll::spawn(&cc.egui_ctx, every, true, move || look))
 }
 
 /// Elsewhere the OS keeps fullscreen windows above or on their own space, and the clock ticks every second.
