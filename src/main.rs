@@ -13,6 +13,7 @@ mod hotkeys;
 mod i18n;
 mod icons;
 mod media;
+mod notes;
 mod notify;
 mod poll;
 mod reminders;
