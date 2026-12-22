@@ -53,7 +53,8 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   battery managers are not `Send`), stores each value in `Shared<T>` and repaints. UI reads with `Shared::get`. `Shared::set_active(false)` pauses sampling (the thread parks);
   resuming unparks it for an immediate value. Stats, AI and media only sample while their tab is on screen;
   clipboard and notifications always run.
-- `src/stats.rs`: `sysinfo` (`system` + `gpu` features only) and `starship-battery`, sampled every 2 s. Missing data
+- `src/stats.rs`: `sysinfo` (no `component`/`user` features) and `starship-battery`, sampled every 2 s: gauges, traffic of the busiest
+  network card, disk activity and the top apps (`top_apps` adds up processes by name). Missing data
   shows `N/D`.
 - `src/clipboard.rs`: `arboard` polled every 1 s into `History` (newest first, deduped by hash, 30 entries).
   `looks_like_code` scores symbols/keywords/indentation to tag `Kind::Code`. Image textures are cached by entry id
