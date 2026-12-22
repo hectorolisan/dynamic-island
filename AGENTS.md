@@ -71,6 +71,8 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
 - `src/convert.rs`: dropped files to another format, next to the original (`reserve` never overwrites). Pictures with the `image`
   crate; sound and video with `ffmpeg` and documents with LibreOffice only when they are installed. Dragging files over the island opens
   the tab (`IslandApp::drops`). winit has no drag and drop on Wayland.
+- `src/search.rs`: apps (`platform::apps`: the shell's AppsFolder on Windows, `.app` bundles, `.desktop` files) and files under the user's
+  folders (`walk`, by name only, listed again each time the tab opens and kept in memory). `find` ranks them.
 - `src/icons.rs`: line icons as polylines and circles on a 16×16 grid.
 - Text fields (`widgets::field`): the island never takes focus, so `IslandApp::keyboard` borrows it while a field is focused
   (`system::take_focus`), keeps the island open and gives it back after.

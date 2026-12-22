@@ -38,13 +38,7 @@ struct Words<'a> {
 }
 
 fn fold(word: &str) -> String {
-    word.trim_end_matches([',', ';', '.', '!', '?'])
-        .to_lowercase()
-        .replace(['á', 'à'], "a")
-        .replace('é', "e")
-        .replace('í', "i")
-        .replace('ó', "o")
-        .replace('ú', "u")
+    i18n::fold(word.trim_end_matches([',', ';', '.', '!', '?']))
 }
 
 impl<'a> Words<'a> {
