@@ -244,7 +244,6 @@ impl IslandApp {
         });
     }
 
-    /// Expands on hover, collapses shortly after the pointer leaves. Hovering ends a hotkey pin.
     /// Files dragged over the island open the converter, which stays open after the drop until the pointer comes and goes.
     fn drops(&mut self, ctx: &egui::Context) {
         if self.state.hidden.iter().any(|h| h == Tab::Convert.key()) {
@@ -263,6 +262,7 @@ impl IslandApp {
         }
     }
 
+    /// Expands on hover, collapses shortly after the pointer leaves. Hovering ends a hotkey pin.
     fn hover(&mut self, ctx: &egui::Context) {
         let hovered = ctx.input(|i| i.pointer.hover_pos().is_some());
         if self.typing.is_some() || (self.pinned && !hovered) {

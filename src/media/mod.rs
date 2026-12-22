@@ -3,8 +3,8 @@ use crate::poll::{self, Shared};
 use crate::theme::Palette;
 use crate::widgets;
 use eframe::egui::{self, RichText};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -30,6 +30,65 @@ pub struct NowPlaying {
     pub source: String,
     /// Cover from the player, when it exposes one.
     pub art: Option<Arc<Art>>,
+    pub timeline: Option<Timeline>,
+}
+
+/// Where the track was, in seconds, when it was sampled.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Timeline {
+    pub position: f64,
+    pub length: f64,
+    pub at: Instant,
+}
+
+impl Timeline {
+    /// `None` for live streams and players that don't tell the length.
+    pub fn new(position: f64, length: f64) -> Option<Self> {
+        (length > 0.0 && position.is_finite()).then(|| Self {
+            position: position.clamp(0.0, length),
+            length,
+            at: Instant::now(),
+        })
+    }
+
+    /// Players are asked every 2 s: the clock fills in between.
+    fn now(&self, playing: bool, now: Instant) -> f64 {
+        let since = if playing {
+            now.saturating_duration_since(self.at).as_secs_f64()
+        } else {
+            0.0
+        };
+        (self.position + since).min(self.length)
+    }
+}
+
+/// `3:07`, `1:02:03`.
+fn minutes(secs: f64) -> String {
+    let s = secs as u64;
+    match s / 3600 {
+        0 => format!("{}:{:02}", s / 60, s % 60),
+        h => format!("{h}:{:02}:{:02}", s / 60 % 60, s % 60),
+    }
+}
+
+/// Everything that can be shown, and the one that is.
+#[derive(Clone, Debug, Default)]
+pub struct Players {
+    /// Source and name.
+    pub list: Vec<(String, String)>,
+    pub now: Option<NowPlaying>,
+}
+
+/// Source the user picked, until that player goes away.
+pub type Chosen = Arc<Mutex<Option<String>>>;
+
+/// The picked source while it is still in `sources`; forgets it otherwise.
+fn chosen<'a>(pick: &Chosen, mut sources: impl Iterator<Item = &'a String>) -> Option<String> {
+    let mut pick = pick.lock().unwrap_or_else(PoisonError::into_inner);
+    if pick.as_ref().is_some_and(|p| !sources.any(|s| s == p)) {
+        *pick = None;
+    }
+    pick.clone()
 }
 
 /// Decoded cover, RGBA8.
@@ -41,11 +100,13 @@ pub struct Art {
     pub rgba: Vec<u8>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
     Previous,
     Toggle,
     Next,
+    /// Seconds from the start.
+    Seek(f64),
 }
 
 /// Friendly player name from a Windows AUMID, MPRIS identity or bundle name.
@@ -93,7 +154,7 @@ pub fn parse_spotify_title(title: &str) -> Option<NowPlaying> {
         app: "Spotify".to_owned(),
         playing,
         source: SPOTIFY_WINDOW.to_owned(),
-        art: None,
+        ..Default::default()
     };
     match title.split_once(" - ") {
         Some((artist, song)) => Some(np(song, artist, true)),
@@ -102,29 +163,32 @@ pub fn parse_spotify_title(title: &str) -> Option<NowPlaying> {
     }
 }
 
-/// Parses tab-separated `title, artist, state, app` from the macOS AppleScript bridge.
+/// Parses tab-separated `title, artist, state, app, position, length` (whole seconds) from the macOS AppleScript bridge.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn parse_tabbed(s: &str) -> Option<NowPlaying> {
     let mut parts = s.split('\t');
     let (title, artist, state, app) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    let mut secs = || parts.next()?.trim().parse::<f64>().ok();
+    let timeline = secs().zip(secs()).and_then(|(at, length)| Timeline::new(at, length));
     (!title.is_empty()).then(|| NowPlaying {
         title: title.to_owned(),
         artist: artist.to_owned(),
         app: app.to_owned(),
         playing: state == "playing",
-        source: String::new(),
+        source: app.to_owned(),
         art: None,
+        timeline,
     })
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-fn sampler() -> impl FnMut() -> Option<NowPlaying> {
-    platform::sampler()
+fn sampler(pick: Chosen) -> impl FnMut() -> Players {
+    platform::sampler(pick)
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-fn sampler() -> impl FnMut() -> Option<NowPlaying> {
-    || None
+fn sampler(_pick: Chosen) -> impl FnMut() -> Players {
+    Players::default
 }
 
 fn send(cmd: Command, np: NowPlaying) {
@@ -138,10 +202,16 @@ fn send(cmd: Command, np: NowPlaying) {
 }
 
 pub struct Media {
-    data: Shared<Option<NowPlaying>>,
+    data: Shared<Players>,
+    pick: Chosen,
+    /// Where the bar was clicked and in which player: some take seconds to report the jump.
+    jump: Option<(String, Timeline)>,
     /// Texture of the current cover, keyed by `Art::id`.
     cover: Option<(u64, egui::TextureHandle)>,
 }
+
+/// How long a click on the bar is trusted over the player.
+const JUMP: Duration = Duration::from_secs(6);
 
 /// Longest side of a decoded cover.
 pub const ART_SIZE: u32 = 256;
@@ -171,8 +241,12 @@ pub fn cover_uv(width: usize, height: usize) -> egui::Rect {
 
 impl Media {
     pub fn new(ctx: &egui::Context) -> Self {
+        let pick = Chosen::default();
+        let for_sampler = pick.clone();
         Self {
-            data: poll::spawn(ctx, Duration::from_secs(2), false, sampler),
+            data: poll::spawn(ctx, Duration::from_secs(2), false, || sampler(for_sampler)),
+            pick,
+            jump: None,
             cover: None,
         }
     }
@@ -183,7 +257,8 @@ impl Media {
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, p: &Palette) {
-        let Some(np) = self.data.get().filter(|np| !np.title.is_empty()) else {
+        let Players { list, now } = self.data.get();
+        let Some(np) = now.filter(|np| !np.title.is_empty() || list.len() > 1) else {
             ui.label(RichText::new(t("No se está reproduciendo nada", "Nothing playing")).color(p.muted));
             return;
         };
@@ -197,16 +272,17 @@ impl Media {
             self.artwork(ui, p, rect, np.art.as_deref());
             ui.add_space(10.0);
             ui.vertical(|ui| {
-                ui.label(
-                    RichText::new(format!("{} · {}", t("Reproduciendo", "Now playing"), np.app))
-                        .small()
-                        .color(p.muted),
-                );
+                if list.len() > 1 {
+                    self.switcher(ui, p, &list, &np.source);
+                } else {
+                    let text = format!("{} · {}", t("Reproduciendo", "Now playing"), np.app);
+                    ui.label(RichText::new(text).small().color(p.muted));
+                }
                 widgets::marquee(ui, &np.title, egui::FontId::proportional(26.0), p.fg, secs);
                 if !np.artist.is_empty() {
                     widgets::marquee(ui, &np.artist, egui::FontId::proportional(15.0), p.muted, secs);
                 }
-                ui.add_space(10.0);
+                ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 18.0;
                     let toggle = if np.playing {
@@ -224,9 +300,38 @@ impl Media {
                         }
                     }
                 });
-                ui.add_space(10.0);
+                let jumped = self
+                    .jump
+                    .as_ref()
+                    .filter(|(source, line)| *source == np.source && line.at.elapsed() < JUMP);
+                if let Some(line) = jumped.map(|(_, line)| *line).or(np.timeline)
+                    && let Some(to) = progress(ui, p, &line, np.playing)
+                {
+                    send(Command::Seek(to), np.clone());
+                    self.jump = Timeline::new(to, line.length).map(|line| (np.source.clone(), line));
+                }
                 equalizer(ui, p, secs, np.playing);
             });
+        });
+    }
+
+    /// One chip per player; clicking shows and controls that one.
+    fn switcher(&self, ui: &mut egui::Ui, p: &Palette, list: &[(String, String)], shown: &str) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for (source, app) in list {
+                let on = source == shown;
+                let text = RichText::new(app).small().color(if on { p.fg } else { p.muted });
+                let fill = if on { p.border } else { egui::Color32::TRANSPARENT };
+                let chip = egui::Button::new(text)
+                    .fill(fill)
+                    .min_size(egui::vec2(0.0, 18.0))
+                    .small();
+                if ui.add(chip).clicked() {
+                    *self.pick.lock().unwrap_or_else(PoisonError::into_inner) = Some(source.clone());
+                    self.data.wake();
+                }
+            }
         });
     }
 
@@ -272,6 +377,31 @@ impl Media {
     }
 }
 
+/// Elapsed time, bar and length. Returns where to go when the bar is clicked.
+fn progress(ui: &mut egui::Ui, p: &Palette, line: &Timeline, playing: bool) -> Option<f64> {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 16.0), egui::Sense::click());
+    let at = line.now(playing, Instant::now());
+    let font = crate::theme::mono(10.0);
+    let text = |x, align, secs| {
+        let pos = egui::pos2(x, rect.center().y);
+        ui.painter()
+            .text(pos, align, minutes(secs), font.clone(), p.muted)
+            .width()
+    };
+    let left = text(rect.left(), egui::Align2::LEFT_CENTER, at);
+    let right = text(rect.right(), egui::Align2::RIGHT_CENTER, line.length);
+    let x = (rect.left() + left + 8.0)..=(rect.right() - right - 8.0);
+    let height = if response.hovered() { 6.0 } else { 4.0 };
+    let bar = egui::Rect::from_x_y_ranges(x, rect.center().y - height / 2.0..=rect.center().y + height / 2.0);
+    ui.painter().rect_filled(bar, 3, p.border);
+    let mut done = bar;
+    done.set_width(bar.width() * (at / line.length) as f32);
+    ui.painter().rect_filled(done, 3, p.brand);
+    let click = response.clicked().then(|| response.interact_pointer_pos()).flatten()?;
+    let part = ((click.x - bar.left()) / bar.width()).clamp(0.0, 1.0);
+    Some(f64::from(part) * line.length)
+}
+
 /// Bar height (0..1) of an equalizer bar: a smooth pseudo-random wave under a bell shape.
 pub fn eq_level(i: usize, bars: usize, secs: f32, playing: bool) -> f32 {
     let x = i as f32 / bars.max(1) as f32;
@@ -285,7 +415,7 @@ pub fn eq_level(i: usize, bars: usize, secs: f32, playing: bool) -> f32 {
 
 fn equalizer(ui: &mut egui::Ui, p: &Palette, secs: f32, playing: bool) {
     const BARS: usize = 32;
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 34.0), egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 26.0), egui::Sense::hover());
     let w = rect.width() / BARS as f32;
     for i in 0..BARS {
         let h = rect.height() * eq_level(i, BARS, secs, playing);
@@ -414,5 +544,30 @@ mod tests {
         );
         assert!(!parse_tabbed("Song\tBand\tpaused\tMúsica").unwrap().playing);
         assert_eq!(parse_tabbed(""), None);
+        let line = parse_tabbed("Song\tBand\tpaused\tSpotify\t65\t180")
+            .unwrap()
+            .timeline
+            .unwrap();
+        assert_eq!((line.position, line.length), (65.0, 180.0));
+    }
+
+    #[test]
+    fn timeline_runs_only_while_playing() {
+        let line = Timeline::new(170.0, 180.0).unwrap();
+        let later = |s| line.at + Duration::from_secs(s);
+        assert_eq!(line.now(true, later(5)), 175.0);
+        assert_eq!(line.now(true, later(60)), 180.0);
+        assert_eq!(line.now(false, later(60)), 170.0);
+        assert_eq!(Timeline::new(3.0, 0.0), None);
+        assert_eq!((minutes(187.9), minutes(3723.0)), ("3:07".into(), "1:02:03".into()));
+    }
+
+    #[test]
+    fn forgets_a_picked_player_that_left() {
+        let pick: Chosen = Arc::new(Mutex::new(Some("vlc".to_owned())));
+        let both = ["spotify".to_owned(), "vlc".to_owned()];
+        assert_eq!(chosen(&pick, both.iter()).as_deref(), Some("vlc"));
+        assert_eq!(chosen(&pick, both[..1].iter()), None);
+        assert_eq!(chosen(&pick, both.iter()), None);
     }
 }

@@ -77,7 +77,8 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
 - `src/media/`: `mod.rs` is platform-neutral (`NowPlaying`, `Command`, `app_name`, `parse_tabbed`, UI with hand-painted transport icons); each OS file
   exposes `sampler()` and `send(cmd, np)`. Windows uses GSMTC (`windows` crate, `.join()` blocks), picking a playing session from `GetSessions` (`pick_session`), with a Spotify fallback that reads its window title and sends `WM_APPCOMMAND` (Spotify only joins GSMTC with its media-key overlay on), Linux MPRIS over
   D-Bus, macOS `osascript` against Spotify/Music because MediaRemote is closed to third-party apps since 15.4
-  (browser media is not visible there). Commands run on a short-lived thread.
+  (browser media is not visible there). Commands run on a short-lived thread. `Players` lists every player and
+  the one shown (`Chosen`: the user's pick until it goes away); `Timeline` is sampled and the UI fills in between; clicking the bar seeks.
 - `src/ai.rs`: scans `~/.claude/projects/**/*.jsonl` (`CLAUDE_CONFIG_DIR`) and `~/.codex/sessions/**/*.jsonl`
   (`CODEX_HOME`) every 30 s, files touched in the last 8 days only, re-parsing a file only when its mtime changes.
   Claude lines repeat per content block: dedupe by `message.id:requestId`. Tokens include cache reads/writes.
