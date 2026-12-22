@@ -1,4 +1,5 @@
 //! Reminders typed as plain text ("llamar a mamá 18:00", "dentist tomorrow 9:30").
+use crate::calendar::{self, Calendar};
 use crate::clock::{self, WEEKDAYS};
 use crate::config;
 use crate::i18n::{self, Lang, t};
@@ -251,6 +252,9 @@ pub fn when(at: NaiveDateTime, now: NaiveDateTime, lang: Lang) -> String {
 pub struct Reminders {
     list: Vec<Reminder>,
     input: String,
+    calendar: Calendar,
+    /// A day was clicked: the text field takes the keyboard with the cursor at the end.
+    pick: bool,
 }
 
 impl Reminders {
@@ -258,6 +262,8 @@ impl Reminders {
         Self {
             list: config::load_json(FILE),
             input: String::new(),
+            calendar: Calendar::default(),
+            pick: false,
         }
     }
 
@@ -286,10 +292,42 @@ impl Reminders {
         self.input.clear();
     }
 
+    /// Reminders on the left, month on the right when it fits. Clicking a day starts a reminder on it.
     pub fn ui(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        let size = ui.available_size();
+        let list = size.x - calendar::WIDTH - 12.0;
+        if list < 200.0 {
+            self.list(ui, p);
+            return;
+        }
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            let layout = egui::Layout::top_down(egui::Align::Min);
+            ui.allocate_ui_with_layout(egui::vec2(list, size.y), layout, |ui| {
+                ui.set_width(list);
+                ui.spacing_mut().item_spacing.x = 8.0;
+                self.list(ui, p);
+            });
+            let list = &self.list;
+            let day = self.calendar.ui(ui, p, |day| list.iter().any(|r| r.at.date() == day));
+            if let Some(day) = day {
+                self.input = format!("{}/{} ", day.day(), day.month());
+                self.pick = true;
+            }
+        });
+    }
+
+    fn list(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let now = Local::now().naive_local();
         let hint = t("llamar a mamá 18:00", "call mum 6pm");
-        let field = widgets::field(ui, p, &mut self.input, hint, ui.available_width() - 16.0);
+        let field = widgets::field(ui, p, &mut self.input, hint, ui.available_width());
+        if std::mem::take(&mut self.pick) {
+            field.request_focus();
+            let end = egui::text::CCursor::new(self.input.chars().count());
+            let mut state = egui::text_edit::TextEditState::load(ui.ctx(), field.id).unwrap_or_default();
+            state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+            state.store(ui.ctx(), field.id);
+        }
         let parsed = parse(&self.input, now);
         let status = match &parsed {
             _ if self.input.trim().is_empty() => t("Escribe qué y cuándo", "Write what and when").to_owned(),
@@ -309,25 +347,27 @@ impl Reminders {
             field.request_focus();
         }
         let mut removed = None;
-        for (i, r) in self.list.iter().enumerate() {
-            widgets::card(ui, p, 8, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    let at = RichText::new(when(r.at, now, i18n::lang())).font(theme::mono(10.0));
-                    ui.label(at.color(p.tint("cyan")));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::hover());
-                        let id = ui.scope_id().with(("remove", i));
-                        if widgets::icon_button(ui, p, rect, id, Icon::Close, false).clicked() {
-                            removed = Some(i);
-                        }
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            ui.add(egui::Label::new(RichText::new(&r.text).color(p.fg)).truncate());
+        egui::ScrollArea::vertical().id_salt("reminders").show(ui, |ui| {
+            for (i, r) in self.list.iter().enumerate() {
+                widgets::card(ui, p, 8, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        let at = RichText::new(when(r.at, now, i18n::lang())).font(theme::mono(10.0));
+                        ui.label(at.color(p.tint("cyan")));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::hover());
+                            let id = ui.scope_id().with(("remove", i));
+                            if widgets::icon_button(ui, p, rect, id, Icon::Close, false).clicked() {
+                                removed = Some(i);
+                            }
+                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                ui.add(egui::Label::new(RichText::new(&r.text).color(p.fg)).truncate());
+                            });
                         });
                     });
                 });
-            });
-        }
+            }
+        });
         if let Some(i) = removed {
             self.list.remove(i);
             config::save_json(FILE, &self.list);

@@ -5,7 +5,7 @@ use eframe::egui::{self, FontId, RichText, text::LayoutJob};
 use std::time::{Duration, Instant};
 
 pub const WEEKDAYS: [&str; 7] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
-const MONTHS: [&str; 12] = [
+pub const MONTHS: [&str; 12] = [
     "enero",
     "febrero",
     "marzo",
