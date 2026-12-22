@@ -4,6 +4,7 @@ use crate::{
     clipboard::Clipboard,
     clock::Clock,
     config,
+    controls::Controls,
     convert::Convert,
     credit,
     hotkeys::{self, Hotkey, Hotkeys},
@@ -59,6 +60,7 @@ pub fn size_at(t: f32, expanded: Vec2) -> Vec2 {
 pub enum Tab {
     Clock,
     Search,
+    Controls,
     Agenda,
     Notes,
     Media,
@@ -70,9 +72,10 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 10] = [
+    pub const ALL: [Tab; 11] = [
         Tab::Clock,
         Tab::Search,
+        Tab::Controls,
         Tab::Agenda,
         Tab::Notes,
         Tab::Media,
@@ -88,6 +91,7 @@ impl Tab {
         match self {
             Tab::Clock => "clock",
             Tab::Search => "search",
+            Tab::Controls => "controls",
             Tab::Agenda => "agenda",
             Tab::Notes => "notes",
             Tab::Media => "media",
@@ -103,6 +107,7 @@ impl Tab {
         match self {
             Tab::Clock => t("Reloj", "Clock"),
             Tab::Search => t("Buscar", "Search"),
+            Tab::Controls => t("Controles", "Controls"),
             Tab::Agenda => t("Agenda", "Agenda"),
             Tab::Notes => t("Notas", "Notes"),
             Tab::Media => "Media",
@@ -118,6 +123,7 @@ impl Tab {
         match self {
             Tab::Clock => Icon::Clock,
             Tab::Search => Icon::Search,
+            Tab::Controls => Icon::Sliders,
             Tab::Agenda => Icon::Calendar,
             Tab::Notes => Icon::Page,
             Tab::Media => Icon::Note,
@@ -163,6 +169,7 @@ pub struct IslandApp {
     state: config::State,
     clock: Clock,
     search: Search,
+    controls: Controls,
     reminders: Reminders,
     notes: Notes,
     convert: Convert,
@@ -208,6 +215,7 @@ impl IslandApp {
             state,
             clock: Clock::default(),
             search: Search::new(&cc.egui_ctx),
+            controls: Controls::new(&cc.egui_ctx),
             reminders: Reminders::new(),
             notes: Notes::new(),
             convert: Convert::default(),
@@ -409,6 +417,7 @@ impl IslandApp {
                     self.clock.ui(ui, p);
                     self.weather.ui(ui, p);
                 }
+                Tab::Controls => self.controls.ui(ui, p),
                 Tab::Convert => {
                     let over = ui.input(|i| !i.raw.hovered_files.is_empty());
                     self.convert.ui(ui, p, over);
@@ -713,6 +722,7 @@ impl eframe::App for IslandApp {
         self.stats.set_visible(showing(Tab::Stats));
         self.weather.set_visible(showing(Tab::Clock));
         self.search.set_visible(showing(Tab::Search));
+        self.controls.set_visible(showing(Tab::Controls));
         self.ai.set_visible(showing(Tab::Ai));
         self.media.set_visible(showing(Tab::Media));
         let p = theme::palette(ctx.theme());
