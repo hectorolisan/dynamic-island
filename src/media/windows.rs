@@ -2,6 +2,7 @@ use super::{
     Art, Chosen, Command, NowPlaying, Players, SPOTIFY_WINDOW, Timeline, app_name, art_size, chosen,
     parse_spotify_title, pick_session,
 };
+use crate::system::exe_name;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use windows::Media::Control::{
@@ -115,29 +116,6 @@ fn art_id(np: &NowPlaying) -> u64 {
     h.finish()
 }
 
-/// Exe file name of the process owning `hwnd`, lowercase.
-fn exe_name(hwnd: HWND) -> Option<String> {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{
-        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
-    use windows::core::PWSTR;
-    let mut pid = 0;
-    let mut buf = [0u16; 260];
-    let mut len = buf.len() as u32;
-    // SAFETY: plain Win32 calls; `buf` outlives them and the handle is closed.
-    unsafe {
-        GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
-        let _ = CloseHandle(process);
-        ok.ok()?;
-    }
-    let path = String::from_utf16_lossy(&buf[..len as usize]);
-    Some(path.rsplit('\\').next()?.to_lowercase())
-}
-
 /// Spotify only joins the Windows media sessions with its media-key overlay on, so fall back to its main window.
 fn spotify_window() -> Option<(HWND, String)> {
     use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, IsWindowVisible};
@@ -146,7 +124,10 @@ fn spotify_window() -> Option<(HWND, String)> {
         // SAFETY: `found` is the `Option` passed to `EnumWindows` below, alive for the whole enumeration.
         unsafe {
             let len = GetWindowTextW(hwnd, &mut buf);
-            if len > 0 && IsWindowVisible(hwnd).as_bool() && exe_name(hwnd).as_deref() == Some("spotify.exe") {
+            if len > 0
+                && IsWindowVisible(hwnd).as_bool()
+                && exe_name(hwnd).is_some_and(|n| n.eq_ignore_ascii_case("spotify.exe"))
+            {
                 let title = String::from_utf16_lossy(&buf[..len as usize]);
                 *(found.0 as *mut Option<(HWND, String)>) = Some((hwnd, title));
                 return false.into();

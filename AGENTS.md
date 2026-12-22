@@ -76,6 +76,8 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
 - `src/controls.rs`: volume, brightness and radios, read every 2 s while the tab is open and written from one thread (`latest` skips the
   middle of a drag). Windows: Core Audio, `\\.\LCD` (own panel only) and WinRT `Radio`. macOS: volume through `osascript`. Linux: `wpctl`,
   `brightnessctl` and `nmcli` when installed.
+- `src/usage.rs` (Windows only): seconds per app and day from `system::front_app` every 5 s, off until turned on (`State::usage`), kept a week
+  in `<data_dir>/usage.json`; turning it off deletes it. Window titles are never stored, except the app name at the end for Store apps.
 - `src/icons.rs`: line icons as polylines and circles on a 16×16 grid.
 - Text fields (`widgets::field`): the island never takes focus, so `IslandApp::keyboard` borrows it while a field is focused
   (`system::take_focus`), keeps the island open and gives it back after.

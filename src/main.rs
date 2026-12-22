@@ -24,6 +24,7 @@ mod stats;
 mod system;
 mod theme;
 mod update;
+mod usage;
 mod weather;
 mod widgets;
 
