@@ -124,6 +124,60 @@ pub fn keep_no_activate(window: &impl raw_window_handle::HasWindowHandle) {
 #[cfg(not(target_os = "windows"))]
 pub fn keep_no_activate<T>(_window: &T) {}
 
+/// True while the window in front covers our whole monitor without a title bar: a game, a video or a browser in F11.
+#[cfg(target_os = "windows")]
+pub fn fullscreen_in_front(window: &impl raw_window_handle::HasWindowHandle) -> bool {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_STYLE, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, WS_CAPTION,
+    };
+    let Some(own) = hwnd(window) else { return false };
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let (mut rect, mut class) = (RECT::default(), [0u16; 32]);
+    // SAFETY: plain queries on window handles; a stale one makes the call fail.
+    unsafe {
+        let front = GetForegroundWindow();
+        let monitor = MonitorFromWindow(own, MONITOR_DEFAULTTONEAREST);
+        if front.is_invalid() || front == own || MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST) != monitor {
+            return false;
+        }
+        let len = GetClassNameW(front, &mut class).max(0) as usize;
+        let caption = GetWindowLongPtrW(front, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0;
+        if caption
+            || is_shell(&String::from_utf16_lossy(&class[..len]))
+            || GetWindowRect(front, &mut rect).is_err()
+            || !GetMonitorInfoW(monitor, &mut info).as_bool()
+        {
+            return false;
+        }
+    }
+    let m = info.rcMonitor;
+    rect.left <= m.left && rect.top <= m.top && rect.right >= m.right && rect.bottom >= m.bottom
+}
+
+/// Elsewhere the OS already keeps fullscreen windows above or on their own space.
+#[cfg(not(target_os = "windows"))]
+pub fn fullscreen_in_front<T>(_window: &T) -> bool {
+    false
+}
+
+/// Desktop and Start/task view windows also cover the monitor.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn is_shell(class: &str) -> bool {
+    [
+        "Progman",
+        "WorkerW",
+        "Windows.UI.Core.CoreWindow",
+        "XamlExplorerHostIslandWindow",
+        "ForegroundStaging",
+    ]
+    .contains(&class)
+}
+
 /// Accessory apps have no Dock icon and don't take over the menu bar.
 #[cfg(target_os = "macos")]
 pub fn no_activate(_cc: &eframe::CreationContext<'_>) {
@@ -202,6 +256,12 @@ impl Tray {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_is_not_fullscreen() {
+        assert!(is_shell("Progman"));
+        assert!(!is_shell("Chrome_WidgetWin_1"));
+    }
 
     #[test]
     fn pill_icon_is_capsule() {

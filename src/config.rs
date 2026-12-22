@@ -78,6 +78,8 @@ pub struct State {
     pub position: String,
     /// Tab keys (`Tab::key`) left out of the island.
     pub hidden: Vec<String>,
+    /// Stay on screen over fullscreen apps.
+    pub over_fullscreen: bool,
 }
 
 pub fn parse_state(text: &str) -> State {
@@ -142,6 +144,7 @@ mod tests {
             theme: "dark".into(),
             position: "left".into(),
             hidden: vec!["media".into()],
+            over_fullscreen: true,
         };
         assert_eq!(parse_state(&toml::to_string(&state).unwrap()), state);
         assert_eq!(parse_state("garbage ="), State::default());

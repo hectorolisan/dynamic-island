@@ -27,6 +27,8 @@ const CREDIT_HEIGHT: f32 = 22.0;
 /// Seconds for the expand/collapse animation.
 const ANIMATION: f32 = 0.22;
 
+/// How often to look for a fullscreen app in front.
+const COVER_CHECK: Duration = Duration::from_secs(1);
 /// The OS may shove windows around right after a display change: keep placing the island for this long.
 const SETTLE: Duration = Duration::from_secs(1);
 
@@ -123,7 +125,11 @@ pub struct IslandApp {
     notifications: Notifications,
     tray: Option<Tray>,
     hotkeys: Option<Hotkeys>,
+    /// Shown by the user (tray).
     visible: bool,
+    /// Hidden for now behind a fullscreen app.
+    covered: bool,
+    checked_cover: Instant,
     autostart: bool,
 }
 
@@ -155,6 +161,8 @@ impl IslandApp {
             tray: Tray::new(&cc.egui_ctx),
             hotkeys: Hotkeys::new(&cc.egui_ctx),
             visible: true,
+            covered: false,
+            checked_cover: Instant::now(),
             autostart: system::autostart_enabled(),
         }
     }
@@ -283,10 +291,30 @@ impl IslandApp {
         });
     }
 
+    fn show_window(&self, ctx: &egui::Context) {
+        ctx.send_viewport_cmd(ViewportCommand::Visible(self.visible && !self.covered));
+    }
+
+    /// Hides the island behind fullscreen apps and brings it back after.
+    fn check_cover(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        if self.checked_cover.elapsed() < COVER_CHECK {
+            return;
+        }
+        self.checked_cover = Instant::now();
+        let covered = !self.state.over_fullscreen && !self.pinned && system::fullscreen_in_front(frame);
+        if covered != self.covered {
+            self.covered = covered;
+            self.show_window(ctx);
+        }
+        if self.covered {
+            ctx.request_repaint_after(COVER_CHECK);
+        }
+    }
+
     fn hotkey(&mut self, ctx: &egui::Context, key: Hotkey) {
-        if !self.visible {
-            self.visible = true;
-            ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+        if !self.visible || self.covered {
+            (self.visible, self.covered) = (true, false);
+            self.show_window(ctx);
         }
         match key {
             Hotkey::Pin => {
@@ -307,6 +335,18 @@ impl IslandApp {
         });
         if start.changed() {
             system::set_autostart(self.autostart);
+        }
+        // Only Windows needs it, see `system::fullscreen_in_front`.
+        if cfg!(target_os = "windows") {
+            let over = tinted(ui, p.tint("yellow"), |ui| {
+                ui.checkbox(
+                    &mut self.state.over_fullscreen,
+                    t("Mostrar sobre apps en pantalla completa", "Show over fullscreen apps"),
+                )
+            });
+            if over.changed() {
+                config::save_state(&self.state);
+            }
         }
         ui.add_space(10.0);
         ui.label(RichText::new(t("Color principal", "Accent color")).color(p.fg));
@@ -481,13 +521,13 @@ fn swatch(ui: &mut egui::Ui, p: &theme::Palette, index: usize, theme: egui::Them
 }
 
 impl eframe::App for IslandApp {
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         let actions = self.tray.as_ref().map(Tray::actions).unwrap_or_default();
         for action in actions {
             match action {
                 Action::Toggle => {
                     self.visible = !self.visible;
-                    ctx.send_viewport_cmd(ViewportCommand::Visible(self.visible));
+                    self.show_window(ctx);
                 }
                 Action::Quit => ctx.send_viewport_cmd(ViewportCommand::Close),
             }
@@ -496,6 +536,7 @@ impl eframe::App for IslandApp {
         for key in keys {
             self.hotkey(ctx, key);
         }
+        self.check_cover(ctx, frame);
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
