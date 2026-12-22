@@ -21,6 +21,7 @@ pub enum Source {
     Claude,
     Codex,
     GitHub,
+    Reminder,
     Other,
 }
 
@@ -144,6 +145,11 @@ fn append(path: &Path, event: &Event) -> std::io::Result<()> {
         .write_all(line.as_bytes())
 }
 
+/// Adds an event from the app itself; the poller picks it up like any hook's.
+pub fn record(event: &Event) {
+    let _ = append(&events_path(), event);
+}
+
 /// Trims the log to the last `KEEP` events once it grows past `4 * KEEP`. Run by the app, not the hooks.
 fn compact(path: &Path) {
     let Ok(text) = fs::read_to_string(path) else { return };
@@ -260,7 +266,7 @@ fn sampler() -> impl FnMut() -> Feed {
 
 pub struct Notifications {
     data: Shared<Feed>,
-    seen: Option<DateTime<Utc>>,
+    seen: DateTime<Utc>,
     toast: Option<(Event, std::time::Instant)>,
     /// Events up to here are hidden ("Clear"); GitHub ones would come back on the next poll.
     cleared: Option<DateTime<Utc>>,
@@ -270,7 +276,7 @@ impl Notifications {
     pub fn new(ctx: &egui::Context) -> Self {
         Self {
             data: poll::spawn(ctx, Duration::from_secs(2), true, sampler),
-            seen: None,
+            seen: Utc::now(),
             toast: None,
             cleared: None,
         }
@@ -280,19 +286,13 @@ impl Notifications {
     pub fn update(&mut self, ctx: &egui::Context) -> bool {
         let newest = self.data.get().events.into_iter().find(|e| e.source != Source::GitHub);
         let mut fresh = false;
-        if let Some(e) = newest {
-            match self.seen {
-                None => self.seen = Some(e.ts),
-                Some(seen) if e.ts > seen => {
-                    self.seen = Some(e.ts);
-                    self.toast = Some((e, std::time::Instant::now()));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
-                        egui::UserAttentionType::Informational,
-                    ));
-                    fresh = true;
-                }
-                _ => {}
-            }
+        if let Some(e) = newest.filter(|e| e.ts > self.seen) {
+            self.seen = e.ts;
+            self.toast = Some((e, std::time::Instant::now()));
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                egui::UserAttentionType::Informational,
+            ));
+            fresh = true;
         }
         if self.toast.as_ref().is_some_and(|(_, t)| t.elapsed() >= SHOW_FOR) {
             self.toast = None;
@@ -377,6 +377,7 @@ pub fn source_mark(source: Source) -> (&'static str, &'static str) {
         Source::Claude => ("C", "orange"),
         Source::Codex => ("X", "default"),
         Source::GitHub => ("G", "violet"),
+        Source::Reminder => ("R", "cyan"),
         Source::Other => ("•", "sky"),
     }
 }
