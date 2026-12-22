@@ -11,7 +11,7 @@ notifications, clipboard and system stats. Visible text is in Spanish (default) 
 
 ## Commands
 
-- `cargo run` — run in debug (`ISLAND_TAB=<Tab::key>` opens it pinned on that tab)
+- `cargo run` — run in debug (`ISLAND_TAB=<Tab::key>` opens it pinned on that tab, `ISLAND_DATA=<dir>` keeps its data apart from the installed app's)
 - `cargo build --release` — optimized binary (`opt-level = "s"`, LTO, stripped, `panic = "abort"`)
 - `cargo fmt --check` / `cargo fmt` — formatting (`rustfmt.toml`)
 - `cargo clippy --all-targets -- -D warnings` — lint
@@ -91,6 +91,8 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
 - `src/github.rs`: `ureq` with native TLS + platform verifier (no bundled crypto). Token: `config.toml` →
   `GITHUB_TOKEN` → `gh auth token` (spawned with `CREATE_NO_WINDOW` on Windows). Polled every 120 s:
   `/notifications` and the GraphQL contribution calendar.
+- `src/update.rs`: asks GitHub every 6 h (no token) for the latest release; a newer one shows a download button in the header that
+  opens its page. Nothing is installed.
 - `src/config.rs`: `directories::ProjectDirs` (`dev.hectorolisan.dynamic-island`) for `config.toml` and data. On Unix `load` drops group/other access to `config.toml` (it may hold a token).
 - `src/system.rs`: `auto-launch` registers the binary at login. `init_autostart` enables it once on the first
   release run (marker file in the data dir, never in debug builds); the "Inicio" checkbox in the expanded header

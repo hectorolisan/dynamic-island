@@ -12,7 +12,9 @@ use crate::{
     reminders::Reminders,
     stats::Stats,
     system::{self, Action, Tray},
-    theme, widgets,
+    theme,
+    update::Update,
+    widgets,
 };
 use eframe::egui::{self, Align, Layout, RichText, Vec2, ViewportCommand, pos2, vec2};
 use std::time::{Duration, Instant};
@@ -149,6 +151,7 @@ pub struct IslandApp {
     reminders: Reminders,
     notes: Notes,
     stats: Stats,
+    update: Update,
     clipboard: Clipboard,
     media: Media,
     ai: Ai,
@@ -189,6 +192,7 @@ impl IslandApp {
             reminders: Reminders::new(),
             notes: Notes::new(),
             stats: Stats::new(&cc.egui_ctx),
+            update: Update::new(&cc.egui_ctx),
             clipboard: Clipboard::new(&cc.egui_ctx),
             media: Media::new(&cc.egui_ctx),
             ai: Ai::new(&cc.egui_ctx),
@@ -326,6 +330,17 @@ impl IslandApp {
                     .clicked()
                 {
                     self.switch(self.tab, !self.settings);
+                }
+                if let Some((tag, url)) = self.update.available() {
+                    ui.add_space(6.0);
+                    let (rect, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
+                    let hint = format!("{} {tag}", t("Descargar la versión", "Download version"));
+                    if widgets::icon_button(ui, p, rect, ui.scope_id().with("update"), Icon::Download, true)
+                        .on_hover_text(hint)
+                        .clicked()
+                    {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                    }
                 }
             });
         });

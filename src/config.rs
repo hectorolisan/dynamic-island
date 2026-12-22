@@ -18,6 +18,12 @@ pub fn config_path() -> Option<PathBuf> {
 }
 
 pub fn data_dir() -> PathBuf {
+    // Debug builds can use another folder, away from the notes of the installed app.
+    if cfg!(debug_assertions)
+        && let Some(dir) = std::env::var_os("ISLAND_DATA")
+    {
+        return dir.into();
+    }
     dirs().map_or_else(std::env::temp_dir, |d| d.data_dir().to_path_buf())
 }
 
