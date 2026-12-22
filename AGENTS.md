@@ -62,7 +62,9 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   `org.nspasteboard.ConcealedType` on macOS; Linux can't see the hint through arboard). "Vaciar" clears the history but
   remembers the last hash so the current clipboard is not re-added. Pinned entries (`Entry::pinned`, an atomic the UI flips) go first,
   survive "Vaciar" and the cap, and their texts are kept in `<data_dir>/pins.json`.
-- `src/icons.rs`: line icons as polylines on a 16×16 grid.
+- `src/reminders.rs`: `parse` reads what and when from Spanish or English text (pure, takes `now`). Kept in
+  `<data_dir>/reminders.json`; `App::logic` turns due ones into alert events (`notify::record`), so they get the pill toast.
+- `src/icons.rs`: line icons as polylines and circles on a 16×16 grid.
 - Text fields (`widgets::field`): the island never takes focus, so `IslandApp::keyboard` borrows it while a field is focused
   (`system::take_focus`), keeps the island open and gives it back after.
 - `src/media/`: `mod.rs` is platform-neutral (`NowPlaying`, `Command`, `app_name`, `parse_tabbed`, UI with hand-painted transport icons); each OS file

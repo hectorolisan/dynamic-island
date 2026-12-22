@@ -14,6 +14,7 @@ mod icons;
 mod media;
 mod notify;
 mod poll;
+mod reminders;
 mod stats;
 mod system;
 mod theme;

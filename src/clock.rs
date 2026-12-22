@@ -4,7 +4,7 @@ use chrono::{Datelike, Local, NaiveDateTime, Timelike};
 use eframe::egui::{self, FontId, RichText, text::LayoutJob};
 use std::time::{Duration, Instant};
 
-const WEEKDAYS: [&str; 7] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+pub const WEEKDAYS: [&str; 7] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 const MONTHS: [&str; 12] = [
     "enero",
     "febrero",

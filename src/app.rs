@@ -5,8 +5,10 @@ use crate::{
     clock::Clock,
     config, credit,
     hotkeys::{self, Hotkey, Hotkeys},
+    icons::Icon,
     media::Media,
     notify::Notifications,
+    reminders::Reminders,
     stats::Stats,
     system::{self, Action, Tray},
     theme, widgets,
@@ -16,6 +18,8 @@ use std::time::{Duration, Instant};
 
 pub const COLLAPSED: Vec2 = vec2(150.0, 32.0);
 const EXPANDED: Vec2 = vec2(560.0, 270.0);
+/// Width of a tab without its name.
+const TAB_ICON: f32 = 30.0;
 /// Seconds for the tab highlight slide and the pane fade-in.
 const TAB_ANIMATION: f32 = 0.2;
 /// Grace period before collapsing once the pointer leaves.
@@ -47,6 +51,7 @@ pub fn size_at(t: f32, expanded: Vec2) -> Vec2 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Clock,
+    Agenda,
     Media,
     Ai,
     Notifications,
@@ -55,8 +60,9 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 6] = [
+    pub const ALL: [Tab; 7] = [
         Tab::Clock,
+        Tab::Agenda,
         Tab::Media,
         Tab::Ai,
         Tab::Notifications,
@@ -68,6 +74,7 @@ impl Tab {
     pub fn key(self) -> &'static str {
         match self {
             Tab::Clock => "clock",
+            Tab::Agenda => "agenda",
             Tab::Media => "media",
             Tab::Ai => "ai",
             Tab::Notifications => "notifications",
@@ -79,11 +86,24 @@ impl Tab {
     pub fn label(self) -> &'static str {
         match self {
             Tab::Clock => t("Reloj", "Clock"),
+            Tab::Agenda => t("Agenda", "Agenda"),
             Tab::Media => "Media",
             Tab::Ai => t("IA", "AI"),
             Tab::Notifications => t("Avisos", "Alerts"),
             Tab::Clipboard => t("Portapapeles", "Clipboard"),
             Tab::Stats => t("Sistema", "System"),
+        }
+    }
+
+    pub fn icon(self) -> Icon {
+        match self {
+            Tab::Clock => Icon::Clock,
+            Tab::Agenda => Icon::Calendar,
+            Tab::Media => Icon::Note,
+            Tab::Ai => Icon::Spark,
+            Tab::Notifications => Icon::Bell,
+            Tab::Clipboard => Icon::Clipboard,
+            Tab::Stats => Icon::Pulse,
         }
     }
 }
@@ -120,6 +140,7 @@ pub struct IslandApp {
     monitor_changed: Instant,
     state: config::State,
     clock: Clock,
+    reminders: Reminders,
     stats: Stats,
     clipboard: Clipboard,
     media: Media,
@@ -158,6 +179,7 @@ impl IslandApp {
             monitor_changed: Instant::now(),
             state,
             clock: Clock::default(),
+            reminders: Reminders::new(),
             stats: Stats::new(&cc.egui_ctx),
             clipboard: Clipboard::new(&cc.egui_ctx),
             media: Media::new(&cc.egui_ctx),
@@ -249,24 +271,30 @@ impl IslandApp {
         (self.tab, self.settings) = (tab, settings);
     }
 
-    /// Tabs with a filled highlight that slides to the active one.
+    /// Icon tabs, the active one with its name, over a filled highlight that slides to it.
     fn tab_bar(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
         let highlight = ui.painter().add(egui::Shape::Noop);
         let mut active_rect = None;
         for tab in shown_tabs(&self.state.hidden) {
             let active = !self.settings && self.tab == tab;
-            let galley = ui.painter().layout_no_wrap(
-                tab.label().to_owned(),
-                egui::FontId::proportional(12.5),
-                egui::Color32::PLACEHOLDER,
-            );
-            let (rect, response) = ui.allocate_exact_size(galley.size() + vec2(20.0, 10.0), egui::Sense::click());
+            let name = active.then(|| {
+                ui.painter().layout_no_wrap(
+                    tab.label().to_owned(),
+                    egui::FontId::proportional(12.5),
+                    egui::Color32::PLACEHOLDER,
+                )
+            });
+            let width = TAB_ICON + name.as_ref().map_or(0.0, |n| n.size().x + 4.0);
+            let (rect, response) = ui.allocate_exact_size(vec2(width, 26.0), egui::Sense::click());
             let color = if active || response.hovered() { p.fg } else { p.muted };
-            ui.painter().galley(rect.center() - galley.size() / 2.0, galley, color);
-            if active {
+            let center = pos2(rect.left() + TAB_ICON / 2.0, rect.center().y);
+            tab.icon().paint(ui.painter(), center, 15.0, color);
+            if let Some(name) = name {
+                let min = pos2(center.x + 12.0, rect.center().y - name.size().y / 2.0);
+                ui.painter().galley(min, name, color);
                 active_rect = Some(rect);
             }
-            if response.clicked() {
+            if response.on_hover_text(tab.label()).clicked() {
                 self.switch(tab, false);
             }
         }
@@ -311,6 +339,7 @@ impl IslandApp {
             }
             match self.tab {
                 Tab::Clock => self.clock.ui(ui, p),
+                Tab::Agenda => self.reminders.ui(ui, p),
                 Tab::Stats => self.stats.ui(ui, p),
                 Tab::Clipboard => self.clipboard.ui(ui, p),
                 Tab::Media => self.media.ui(ui, p),
@@ -572,6 +601,7 @@ impl eframe::App for IslandApp {
             self.hotkey(ctx, key);
         }
         self.check_cover(ctx, frame);
+        self.reminders.update();
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
@@ -670,7 +700,7 @@ mod tests {
         let tabs = shown_tabs(&hidden);
         assert!(tabs.contains(&Tab::Clock));
         assert!(!tabs.contains(&Tab::Media));
-        assert_eq!(tabs.len(), 5);
+        assert_eq!(tabs.len(), Tab::ALL.len() - 1);
     }
 
     #[test]
@@ -683,6 +713,6 @@ mod tests {
 
     #[test]
     fn tabs_have_spanish_labels() {
-        assert_eq!(Tab::ALL.map(Tab::label)[4], "Portapapeles");
+        assert_eq!(Tab::Clipboard.label(), "Portapapeles");
     }
 }
