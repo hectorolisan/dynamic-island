@@ -291,6 +291,75 @@ impl Tray {
     }
 }
 
+/// Exe file name of the process owning `hwnd`.
+#[cfg(target_os = "windows")]
+pub fn exe_name(hwnd: windows::Win32::Foundation::HWND) -> Option<String> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+    use windows::core::PWSTR;
+    let mut pid = 0;
+    let mut buf = [0u16; 260];
+    let mut len = buf.len() as u32;
+    // SAFETY: plain Win32 calls; `buf` outlives them and the handle is closed.
+    unsafe {
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
+        let _ = CloseHandle(process);
+        ok.ok()?;
+    }
+    let path = String::from_utf16_lossy(&buf[..len as usize]);
+    Some(path.rsplit('\\').next()?.to_owned())
+}
+
+/// Name of the app in use, `None` when the user has been `away` that long or nothing is in front.
+#[cfg(target_os = "windows")]
+pub fn front_app(away: std::time::Duration) -> Option<String> {
+    use windows::Win32::System::SystemInformation::GetTickCount;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW};
+    let mut input = LASTINPUTINFO {
+        cbSize: size_of::<LASTINPUTINFO>() as u32,
+        ..Default::default()
+    };
+    let mut title = [0u16; 256];
+    // SAFETY: plain Win32 calls; both buffers outlive them.
+    let (exe, title) = unsafe {
+        let known = GetLastInputInfo(&mut input).as_bool();
+        // Wraps every 49 days, like the time it is compared with.
+        let idle = GetTickCount().wrapping_sub(input.dwTime);
+        if known && u128::from(idle) >= away.as_millis() {
+            return None;
+        }
+        let window = GetForegroundWindow();
+        let len = GetWindowTextW(window, &mut title);
+        (exe_name(window)?, String::from_utf16_lossy(&title[..len as usize]))
+    };
+    app_label(&exe, &title)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn front_app(_away: std::time::Duration) -> Option<String> {
+    None
+}
+
+/// The exe without its ending. Store apps share a host, so theirs is the end of the title ("photo.jpg - Photos").
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn app_label(exe: &str, title: &str) -> Option<String> {
+    let name = exe.strip_suffix(".exe").or(exe.strip_suffix(".EXE")).unwrap_or(exe);
+    let name = match name.to_lowercase().as_str() {
+        "lockapp" | "logonui" => return None,
+        "applicationframehost" => title.rsplit(" - ").next().unwrap_or_default(),
+        _ => name,
+    };
+    let mut chars = name.chars();
+    let first = chars.next()?;
+    Some(first.to_uppercase().chain(chars).collect())
+}
+
 /// No console flash when the GUI process runs a command line program.
 pub fn hide_console(cmd: &mut std::process::Command) {
     #[cfg(windows)]
@@ -321,5 +390,15 @@ mod tests {
         assert_eq!(alpha(0, 0), 0);
         assert_eq!(alpha(16, 16), 255);
         assert_eq!(alpha(16, 2), 0);
+    }
+
+    #[test]
+    fn names_the_app_in_front() {
+        assert_eq!(app_label("Code.exe", "x").as_deref(), Some("Code"));
+        assert_eq!(app_label("brave.exe", "bank").as_deref(), Some("Brave"));
+        let host = "ApplicationFrameHost.exe";
+        assert_eq!(app_label(host, "a - b.jpg - Photos").as_deref(), Some("Photos"));
+        assert_eq!(app_label(host, ""), None);
+        assert_eq!(app_label("LockApp.exe", "x"), None);
     }
 }

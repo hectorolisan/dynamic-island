@@ -18,6 +18,7 @@ use crate::{
     system::{self, Action, Tray},
     theme,
     update::Update,
+    usage::Usage,
     weather::Weather,
     widgets,
 };
@@ -69,10 +70,11 @@ pub enum Tab {
     Clipboard,
     Convert,
     Stats,
+    Usage,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 11] = [
+    pub const ALL: [Tab; 12] = [
         Tab::Clock,
         Tab::Search,
         Tab::Controls,
@@ -84,6 +86,7 @@ impl Tab {
         Tab::Clipboard,
         Tab::Convert,
         Tab::Stats,
+        Tab::Usage,
     ];
 
     /// Stable id stored in `State::hidden`.
@@ -100,6 +103,7 @@ impl Tab {
             Tab::Clipboard => "clipboard",
             Tab::Convert => "convert",
             Tab::Stats => "stats",
+            Tab::Usage => "usage",
         }
     }
 
@@ -116,6 +120,7 @@ impl Tab {
             Tab::Clipboard => t("Portapapeles", "Clipboard"),
             Tab::Convert => t("Convertir", "Convert"),
             Tab::Stats => t("Sistema", "System"),
+            Tab::Usage => t("Uso", "Usage"),
         }
     }
 
@@ -132,6 +137,7 @@ impl Tab {
             Tab::Clipboard => Icon::Clipboard,
             Tab::Convert => Icon::Convert,
             Tab::Stats => Icon::Pulse,
+            Tab::Usage => Icon::Hourglass,
         }
     }
 }
@@ -152,6 +158,8 @@ pub fn place(monitor: Vec2, size: Vec2, position: &str) -> egui::Pos2 {
 pub fn shown_tabs(hidden: &[String]) -> Vec<Tab> {
     Tab::ALL
         .into_iter()
+        // Only Windows tells which app is in front, see `system::front_app`.
+        .filter(|t| *t != Tab::Usage || cfg!(target_os = "windows"))
         .filter(|t| *t == Tab::Clock || !hidden.iter().any(|h| h == t.key()))
         .collect()
 }
@@ -175,6 +183,7 @@ pub struct IslandApp {
     convert: Convert,
     stats: Stats,
     update: Update,
+    usage: Usage,
     weather: Weather,
     clipboard: Clipboard,
     media: Media,
@@ -202,6 +211,7 @@ impl IslandApp {
         system::no_activate(cc);
         system::init_autostart();
         let tab = debug_tab();
+        let usage = Usage::new(state.usage);
         let weather = Weather::new(&cc.egui_ctx, state.place.clone());
         Self {
             expanded: false,
@@ -221,6 +231,7 @@ impl IslandApp {
             convert: Convert::default(),
             stats: Stats::new(&cc.egui_ctx),
             update: Update::new(&cc.egui_ctx),
+            usage,
             weather,
             clipboard: Clipboard::new(&cc.egui_ctx),
             media: Media::new(&cc.egui_ctx),
@@ -418,6 +429,12 @@ impl IslandApp {
                     self.weather.ui(ui, p);
                 }
                 Tab::Controls => self.controls.ui(ui, p),
+                Tab::Usage => {
+                    if let Some(on) = self.usage.ui(ui, p) {
+                        self.state.usage = on;
+                        config::save_state(&self.state);
+                    }
+                }
                 Tab::Convert => {
                     let over = ui.input(|i| !i.raw.hovered_files.is_empty());
                     self.convert.ui(ui, p, over);
@@ -549,7 +566,7 @@ impl IslandApp {
         ui.add_space(6.0);
         ui.label(RichText::new(t("Pestañas", "Tabs")).color(p.fg));
         ui.horizontal_wrapped(|ui| {
-            for (k, tab) in Tab::ALL.into_iter().skip(1).enumerate() {
+            for (k, tab) in shown_tabs(&[]).into_iter().skip(1).enumerate() {
                 let mut on = !self.state.hidden.iter().any(|h| h == tab.key());
                 let color = p.spectrum(k as f32 / (Tab::ALL.len() - 2) as f32);
                 if tinted(ui, color, |ui| ui.checkbox(&mut on, tab.label())).changed() {
@@ -694,6 +711,7 @@ impl eframe::App for IslandApp {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.notes.save();
+        self.usage.save();
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
@@ -796,7 +814,7 @@ mod tests {
         let tabs = shown_tabs(&hidden);
         assert!(tabs.contains(&Tab::Clock));
         assert!(!tabs.contains(&Tab::Media));
-        assert_eq!(tabs.len(), Tab::ALL.len() - 1);
+        assert_eq!(tabs.len(), shown_tabs(&[]).len() - 1);
     }
 
     #[test]
