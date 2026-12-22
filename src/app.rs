@@ -27,9 +27,17 @@ const CREDIT_HEIGHT: f32 = 22.0;
 /// Seconds for the expand/collapse animation.
 const ANIMATION: f32 = 0.22;
 
-/// Window size at animation progress `t` (0 collapsed, 1 expanded), whole pixels.
-pub fn size_at(t: f32) -> Vec2 {
-    (COLLAPSED + (EXPANDED - COLLAPSED) * t.clamp(0.0, 1.0)).round()
+/// The OS may shove windows around right after a display change: keep placing the island for this long.
+const SETTLE: Duration = Duration::from_secs(1);
+
+/// Expanded size, shrunk to fit narrow (portrait) monitors.
+pub fn expanded_on(monitor: Vec2) -> Vec2 {
+    EXPANDED.min(monitor - Vec2::splat(TOP_MARGIN * 2.0)).max(COLLAPSED)
+}
+
+/// Window size at animation progress `t` (0 collapsed, 1 `expanded`), whole pixels.
+pub fn size_at(t: f32, expanded: Vec2) -> Vec2 {
+    (COLLAPSED + (expanded - COLLAPSED) * t.clamp(0.0, 1.0)).round()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,7 +111,9 @@ pub struct IslandApp {
     last_hover: Instant,
     tab: Tab,
     switched: Instant,
-    placed_for: Option<Vec2>,
+    /// Monitor and window size of the last placement.
+    placed_for: Option<(Vec2, Vec2)>,
+    monitor_changed: Instant,
     state: config::State,
     clock: Clock,
     stats: Stats,
@@ -134,6 +144,7 @@ impl IslandApp {
             tab: Tab::Clock,
             switched: Instant::now(),
             placed_for: None,
+            monitor_changed: Instant::now(),
             state,
             clock: Clock::default(),
             stats: Stats::new(&cc.egui_ctx),
@@ -148,20 +159,25 @@ impl IslandApp {
         }
     }
 
-    fn place_window(&mut self, ctx: &egui::Context, size: Vec2) {
-        if self.placed_for == Some(size) {
-            return;
-        }
+    /// Resizes and recenters when the island or the monitor (rotation, resolution, scale) changes size.
+    fn place_window(&mut self, ctx: &egui::Context, t: f32) {
         let Some(monitor) = ctx.input(|i| i.viewport().monitor_size) else {
             return;
         };
+        let size = size_at(t, expanded_on(monitor));
+        if self.placed_for.is_some_and(|(m, _)| m != monitor) {
+            self.monitor_changed = Instant::now();
+        }
+        if self.placed_for == Some((monitor, size)) && self.monitor_changed.elapsed() > SETTLE {
+            return;
+        }
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
         ctx.send_viewport_cmd(ViewportCommand::OuterPosition(place(
             monitor,
             size,
             &self.state.position,
         )));
-        self.placed_for = Some(size);
+        self.placed_for = Some((monitor, size));
     }
 
     fn collapsed(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
@@ -495,7 +511,7 @@ impl eframe::App for IslandApp {
             ANIMATION,
             egui::emath::easing::cubic_out,
         );
-        self.place_window(&ctx, size_at(t));
+        self.place_window(&ctx, t);
         system::keep_no_activate(frame);
         self.clock.update(&ctx);
         self.notifications.update(&ctx);
@@ -540,10 +556,10 @@ mod tests {
 
     #[test]
     fn animation_sizes_span_both_states() {
-        assert_eq!(size_at(0.0), COLLAPSED);
-        assert_eq!(size_at(1.0), EXPANDED);
-        assert_eq!(size_at(2.0), EXPANDED);
-        let mid = size_at(0.5);
+        assert_eq!(size_at(0.0, EXPANDED), COLLAPSED);
+        assert_eq!(size_at(1.0, EXPANDED), EXPANDED);
+        assert_eq!(size_at(2.0, EXPANDED), EXPANDED);
+        let mid = size_at(0.5, EXPANDED);
         assert!(mid.x > COLLAPSED.x && mid.x < EXPANDED.x && mid.y == mid.y.round());
     }
 
@@ -553,6 +569,17 @@ mod tests {
         assert_eq!(place(monitor, COLLAPSED, ""), pos2(885.0, TOP_MARGIN));
         assert_eq!(place(monitor, COLLAPSED, "left").x, TOP_MARGIN * 2.0);
         assert_eq!(place(monitor, COLLAPSED, "right").x, 1920.0 - 150.0 - TOP_MARGIN * 2.0);
+    }
+
+    #[test]
+    fn rotated_monitor_recenters_and_fits() {
+        let portrait = vec2(1080.0, 1920.0);
+        assert_eq!(place(portrait, COLLAPSED, "").x, 465.0);
+        assert_eq!(expanded_on(portrait), EXPANDED);
+        let narrow = vec2(480.0, 854.0);
+        let size = expanded_on(narrow);
+        assert_eq!(size, vec2(464.0, 270.0));
+        assert_eq!(place(narrow, size, "").x, 8.0);
     }
 
     #[test]
