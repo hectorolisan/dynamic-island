@@ -7,6 +7,7 @@ mod claude_api;
 mod clipboard;
 mod clock;
 mod config;
+mod controls;
 mod convert;
 mod credit;
 mod github;
