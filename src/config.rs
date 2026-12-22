@@ -82,12 +82,17 @@ pub struct State {
     pub over_fullscreen: bool,
 }
 
-/// Reads a JSON list the app keeps in the data dir (`pins.json`, ...); missing or broken files are empty.
+/// Reads a JSON list the app keeps in the data dir (`pins.json`, ...). A broken file is set aside as `*.broken`, so the
+/// next save does not destroy what it held.
 pub fn load_json<T: serde::de::DeserializeOwned + Default>(name: &str) -> T {
-    std::fs::read_to_string(data_dir().join(name))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+    let path = data_dir().join(name);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return T::default();
+    };
+    serde_json::from_str(&text).unwrap_or_else(|_| {
+        let _ = std::fs::rename(&path, path.with_extension("broken"));
+        T::default()
+    })
 }
 
 /// Writes through a temp file, so a crash never leaves half a file.
