@@ -76,6 +76,9 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
 - `src/controls.rs`: volume, brightness and radios, read every 2 s while the tab is open and written from one thread (`latest` skips the
   middle of a drag). Windows: Core Audio, `\\.\LCD` (own panel only) and WinRT `Radio`. macOS: volume through `osascript`. Linux: `wpctl`,
   `brightnessctl` and `nmcli` when installed.
+- `src/switches.rs` (Windows only): airplane mode (undocumented radio manager COM object), night light (undocumented CloudStore blob in the
+  registry; an unknown format is never written over) and the modes of a second screen (`SetDisplayConfig`, hidden with a single one).
+  Based on PixelPerch: keep `THIRD-PARTY-NOTICES.md`.
 - `src/usage.rs` (Windows only): seconds per app and day from `system::front_app` every 5 s, off until turned on (`State::usage`), kept a week
   in `<data_dir>/usage.json`; turning it off deletes it. Window titles are never stored, except the app name at the end for Store apps.
 - `src/icons.rs`: line icons as polylines and circles on a 16×16 grid.
