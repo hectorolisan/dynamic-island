@@ -16,6 +16,7 @@ use crate::{
     system::{self, Action, Tray},
     theme,
     update::Update,
+    weather::Weather,
     widgets,
 };
 use eframe::egui::{self, Align, Layout, RichText, Vec2, ViewportCommand, pos2, vec2};
@@ -160,6 +161,7 @@ pub struct IslandApp {
     convert: Convert,
     stats: Stats,
     update: Update,
+    weather: Weather,
     clipboard: Clipboard,
     media: Media,
     ai: Ai,
@@ -186,6 +188,7 @@ impl IslandApp {
         system::no_activate(cc);
         system::init_autostart();
         let tab = debug_tab();
+        let weather = Weather::new(&cc.egui_ctx, state.place.clone());
         Self {
             expanded: false,
             pinned: tab.is_some(),
@@ -202,6 +205,7 @@ impl IslandApp {
             convert: Convert::default(),
             stats: Stats::new(&cc.egui_ctx),
             update: Update::new(&cc.egui_ctx),
+            weather,
             clipboard: Clipboard::new(&cc.egui_ctx),
             media: Media::new(&cc.egui_ctx),
             ai: Ai::new(&cc.egui_ctx),
@@ -392,7 +396,10 @@ impl IslandApp {
                 return;
             }
             match self.tab {
-                Tab::Clock => self.clock.ui(ui, p),
+                Tab::Clock => {
+                    self.clock.ui(ui, p);
+                    self.weather.ui(ui, p);
+                }
                 Tab::Convert => {
                     let over = ui.input(|i| !i.raw.hovered_files.is_empty());
                     self.convert.ui(ui, p, over);
@@ -514,6 +521,11 @@ impl IslandApp {
         ) {
             i18n::set(i18n::resolve(c));
             self.state.lang = c.to_owned();
+            config::save_state(&self.state);
+        }
+        ui.add_space(6.0);
+        if let Some(place) = self.weather.settings(ui, p) {
+            self.state.place = place;
             config::save_state(&self.state);
         }
         ui.add_space(6.0);
@@ -690,6 +702,7 @@ impl eframe::App for IslandApp {
             .set_visible(!self.state.hidden.iter().any(|h| h == Tab::Clipboard.key()));
         let showing = |tab| self.expanded && !self.settings && self.tab == tab;
         self.stats.set_visible(showing(Tab::Stats));
+        self.weather.set_visible(showing(Tab::Clock));
         self.ai.set_visible(showing(Tab::Ai));
         self.media.set_visible(showing(Tab::Media));
         let p = theme::palette(ctx.theme());

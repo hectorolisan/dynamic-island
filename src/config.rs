@@ -86,6 +86,8 @@ pub struct State {
     pub hidden: Vec<String>,
     /// Stay on screen over fullscreen apps.
     pub over_fullscreen: bool,
+    /// City of the weather; none means no weather and no connection for it.
+    pub place: Option<crate::weather::Place>,
 }
 
 /// Reads a JSON list the app keeps in the data dir (`pins.json`, ...). A broken file is set aside as `*.broken`, so the
@@ -175,6 +177,11 @@ mod tests {
             position: "left".into(),
             hidden: vec!["media".into()],
             over_fullscreen: true,
+            place: Some(crate::weather::Place {
+                name: "Las Palmas".into(),
+                latitude: 28.1,
+                longitude: -15.4,
+            }),
         };
         assert_eq!(parse_state(&toml::to_string(&state).unwrap()), state);
         assert_eq!(parse_state("garbage ="), State::default());

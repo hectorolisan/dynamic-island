@@ -22,6 +22,7 @@ mod stats;
 mod system;
 mod theme;
 mod update;
+mod weather;
 mod widgets;
 
 use eframe::egui;
