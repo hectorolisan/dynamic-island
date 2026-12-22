@@ -97,6 +97,8 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   `/notifications` and the GraphQL contribution calendar.
 - `src/update.rs`: asks GitHub every 6 h (no token) for the latest release; a newer one shows a download button in the header that
   opens its page. Nothing is installed.
+- `src/weather.rs`: Open-Meteo (no key) under the clock. No request is made until a city is picked in settings (`State::place`); then the
+  forecast is asked when the clock opens and at most every 30 min.
 - `src/config.rs`: `directories::ProjectDirs` (`dev.hectorolisan.dynamic-island`) for `config.toml` and data. On Unix `load` drops group/other access to `config.toml` (it may hold a token).
 - `src/system.rs`: `auto-launch` registers the binary at login. `init_autostart` enables it once on the first
   release run (marker file in the data dir, never in debug builds); the "Inicio" checkbox in the expanded header
