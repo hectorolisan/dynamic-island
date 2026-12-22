@@ -64,6 +64,7 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   survive "Vaciar" and the cap, and their texts are kept in `<data_dir>/pins.json`.
 - `src/reminders.rs`: `parse` reads what and when from Spanish or English text (pure, takes `now`). Kept in
   `<data_dir>/reminders.json`; `App::logic` turns due ones into alert events (`notify::record`), so they get the pill toast.
+- `src/calendar.rs`: the month next to the reminders (`grid`, Monday first); clicking a day types its date in the field.
 - `src/icons.rs`: line icons as polylines and circles on a 16×16 grid.
 - Text fields (`widgets::field`): the island never takes focus, so `IslandApp::keyboard` borrows it while a field is focused
   (`system::take_focus`), keeps the island open and gives it back after.

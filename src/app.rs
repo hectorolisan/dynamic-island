@@ -327,9 +327,12 @@ impl IslandApp {
             ui.multiply_opacity(fade);
             ui.ctx().request_repaint();
         }
-        // Alerts scroll only their list, so the heatmap stays put.
-        if !self.settings && self.tab == Tab::Notifications {
-            self.notifications.ui(ui, p);
+        // These scroll only their list, so the heatmap and the month stay put.
+        if !self.settings && matches!(self.tab, Tab::Notifications | Tab::Agenda) {
+            match self.tab {
+                Tab::Agenda => self.reminders.ui(ui, p),
+                _ => self.notifications.ui(ui, p),
+            }
             return;
         }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -339,12 +342,11 @@ impl IslandApp {
             }
             match self.tab {
                 Tab::Clock => self.clock.ui(ui, p),
-                Tab::Agenda => self.reminders.ui(ui, p),
                 Tab::Stats => self.stats.ui(ui, p),
                 Tab::Clipboard => self.clipboard.ui(ui, p),
                 Tab::Media => self.media.ui(ui, p),
                 Tab::Ai => self.ai.ui(ui, p),
-                Tab::Notifications => self.notifications.ui(ui, p),
+                Tab::Agenda | Tab::Notifications => {}
             }
         });
     }

@@ -2,6 +2,7 @@
 
 mod ai;
 mod app;
+mod calendar;
 mod claude_api;
 mod clipboard;
 mod clock;
