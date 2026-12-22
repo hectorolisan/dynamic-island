@@ -190,6 +190,8 @@ pub fn apply_style(ctx: &egui::Context) {
             style.text_styles.insert(TextStyle::Monospace, mono(12.0));
             style.spacing.item_spacing = egui::vec2(8.0, 6.0);
             style.spacing.button_padding = egui::vec2(10.0, 4.0);
+            // Selected text would take the clicks of the card under it, and there is no keyboard focus to copy it.
+            style.interaction.selectable_labels = false;
             let v = &mut style.visuals;
             v.override_text_color = Some(p.fg);
             v.panel_fill = p.bg;

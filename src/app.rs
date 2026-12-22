@@ -764,6 +764,7 @@ impl eframe::App for IslandApp {
                 }
             });
         self.keyboard(&ctx, frame);
+        widgets::hand_cursor(&ctx);
     }
 }
 

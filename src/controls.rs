@@ -475,7 +475,8 @@ fn level(ui: &mut egui::Ui, p: &Palette, icon: Icon, name: &str, value: f32, dim
             let slider = egui::Slider::new(&mut v, 0.0..=1.0)
                 .show_value(false)
                 .trailing_fill(true);
-            if ui.add(slider).changed() {
+            let slider = ui.add(slider).on_hover_cursor(egui::CursorIcon::PointingHand);
+            if slider.changed() {
                 out.0 = Some(v);
             }
             let percent = format!("{}%", (v * 100.0).round());

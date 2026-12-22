@@ -198,6 +198,16 @@ pub fn color_wheel(painter: &egui::Painter, center: Pos2, radius: f32, colors: &
     painter.add(mesh);
 }
 
+/// The hand over anything that can be clicked, like on the web: egui leaves the arrow. Call it once everything is laid out.
+/// What can also be dragged is a text field, which has its own cursor.
+pub fn hand_cursor(ctx: &egui::Context) {
+    let hovered = ctx.interaction_snapshot(|i| i.hovered.clone());
+    let button = |r: egui::Response| r.enabled() && r.sense.senses_click() && !r.sense.senses_drag();
+    if hovered.iter().any(|id| ctx.read_response(*id).is_some_and(button)) {
+        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,5 +238,44 @@ mod tests {
         assert_eq!(blend(c, 1.0, 0.0), Color32::GREEN);
         assert_eq!(blend(c, 1.0, 1.0), Color32::BLUE);
         assert_eq!(blend(c, 0.0, 1.0), Color32::WHITE);
+    }
+
+    #[test]
+    fn only_what_can_be_clicked_gets_the_hand() {
+        type Add = fn(&mut egui::Ui) -> egui::Response;
+        let cursor_over = |add: Add| {
+            let ctx = egui::Context::default();
+            crate::theme::apply_style(&ctx);
+            let mut at = None;
+            let mut cursor = egui::CursorIcon::Default;
+            // The first pass lays the widget out, the next ones find the pointer over it.
+            for _ in 0..3 {
+                let input = egui::RawInput {
+                    events: at.map(egui::Event::PointerMoved).into_iter().collect(),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| {
+                    at = Some(add(ui).rect.center());
+                    hand_cursor(ui.ctx());
+                });
+                cursor = out.platform_output.cursor_icon;
+                out.textures_delta.clear();
+            }
+            cursor
+        };
+        assert_eq!(cursor_over(|ui| ui.button("a")), egui::CursorIcon::PointingHand);
+        assert_eq!(
+            cursor_over(|ui| ui.checkbox(&mut true, "a")),
+            egui::CursorIcon::PointingHand
+        );
+        let painted: Add = |ui| ui.allocate_response(vec2(20.0, 20.0), Sense::click());
+        assert_eq!(cursor_over(painted), egui::CursorIcon::PointingHand);
+        let off: Add = |ui| ui.add_enabled(false, egui::Button::new("a"));
+        assert_ne!(cursor_over(off), egui::CursorIcon::PointingHand);
+        assert_ne!(cursor_over(|ui| ui.label("some text")), egui::CursorIcon::PointingHand);
+        let row: Add = |ui| ui.scope(|ui| ui.label("copied text")).response.interact(Sense::click());
+        assert_eq!(cursor_over(row), egui::CursorIcon::PointingHand);
+        let field: Add = |ui| ui.text_edit_singleline(&mut String::new());
+        assert_eq!(cursor_over(field), egui::CursorIcon::Text);
     }
 }

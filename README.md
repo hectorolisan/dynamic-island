@@ -33,7 +33,7 @@ Hide the ones you don't use in settings.
 | --- | --- |
 | Clock | Time, date, pomodoro and, once you pick a city in settings, the weather ([Open-Meteo](https://open-meteo.com/)) |
 | Search | Opens installed apps and files of your folders by name |
-| Controls | Volume, brightness, Wi-Fi and Bluetooth: all four on Windows, volume on macOS, all but Bluetooth on Linux (`wpctl`, `brightnessctl`, `nmcli`) |
+| Controls | Volume, brightness, Wi-Fi, Bluetooth, airplane mode, night light and second screen on Windows; volume on macOS; volume, brightness and Wi-Fi on Linux (`wpctl`, `brightnessctl`, `nmcli`) |
 | Calendar | Month view and reminders written as text: "call mum tomorrow 18:00" |
 | Notes | Plain text notes, saved as you type |
 | Media | Now playing, with a seekable progress bar and a player switch |

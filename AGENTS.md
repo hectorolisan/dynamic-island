@@ -43,7 +43,7 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   (`ACCENTS`, same 17 colors + default as clock-pwa-web), persisted in `<data_dir>/state.toml` (`config::State`). `apply_style` rebuilds the per-theme style (selection,
   hover strokes) after an accent change; active tabs and primary buttons use `brand`.
 - `src/widgets.rs`: shared painted widgets matching the trailer look (`card`, `meter`, `chip`, `badge`, `ring`,
-  `gradient_square`). Tabs use a sliding filled highlight and panes fade in on switch (`TAB_ANIMATION`).
+  `gradient_square`). `hand_cursor` puts the hand over whatever only senses clicks. Tabs use a sliding filled highlight and panes fade in on switch (`TAB_ANIMATION`).
 - `src/i18n.rs`: `t(es, en)` picks the string for the current language (global atomic). `State::lang` (`es`, `en` or
   empty for the OS locale via `sys-locale`; Spanish for `es-*`, English otherwise) is applied in `main`, so hook events
   are stored in the chosen language too. Every visible string goes through `t`.
