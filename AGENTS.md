@@ -86,6 +86,9 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   release run (marker file in the data dir, never in debug builds); the "Inicio" checkbox in the expanded header
   toggles it afterwards. Tray (`tray-icon`; on Linux the `ksni` backend, StatusNotifierItem over D-Bus, keeps GTK out) sends `Action`s through a
   channel drained in `App::logic`, which runs even while the window is hidden.
+- `system::fullscreen_in_front` (Windows): the foreground window covers our monitor and has no caption. `App::logic` checks it once a
+  second and hides the viewport (`covered`, apart from the user's `visible`), unless `State::over_fullscreen` is on. macOS spaces and
+  Linux window managers already do this.
 - `src/hotkeys.rs`: `global-hotkey` registers Ctrl+Alt+Space (pin expanded until pressed again or hovered),
   Ctrl+Alt+V (clipboard tab) and Ctrl+Alt+P (pomodoro start/pause); events go through a channel drained in
   `App::logic`. No hotkeys on Wayland (X11 only).
