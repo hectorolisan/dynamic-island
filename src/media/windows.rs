@@ -1,4 +1,7 @@
-use super::{Art, Command, NowPlaying, SPOTIFY_WINDOW, app_name, art_size, parse_spotify_title, pick_session};
+use super::{
+    Art, Chosen, Command, NowPlaying, Players, SPOTIFY_WINDOW, Timeline, app_name, art_size, chosen,
+    parse_spotify_title, pick_session,
+};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use windows::Media::Control::{
@@ -39,7 +42,28 @@ fn read(session: &Session) -> Option<NowPlaying> {
         playing: playing(session),
         source,
         art: None,
+        timeline: timeline(session),
     })
+}
+
+/// WinRT times count in 100 ns.
+const TICKS: f64 = 1e7;
+
+fn timeline(session: &Session) -> Option<Timeline> {
+    let line = session.GetTimelineProperties().ok()?;
+    let length = line.EndTime().ok()?.duration as f64 / TICKS;
+    let mut position = line.Position().ok()?.duration as f64 / TICKS;
+    // Browsers only report on play, pause and seek: add what has passed since. Zero means never reported.
+    let reported = line.LastUpdatedTime().ok()?.universal_time;
+    if playing(session) && reported > 0 {
+        // From 1601 (WinRT) to 1970.
+        let unix = reported as f64 / TICKS - 11_644_473_600.0;
+        let now = std::time::UNIX_EPOCH.elapsed().ok()?.as_secs_f64();
+        let info = session.GetPlaybackInfo().and_then(|i| i.PlaybackRate());
+        let rate = info.and_then(|r| r.Value()).unwrap_or(1.0);
+        position += (now - unix).max(0.0) * rate;
+    }
+    Timeline::new(position, length)
 }
 
 /// Session cover decoded with the WinRT imaging API, scaled down to `ART_SIZE` at most.
@@ -138,20 +162,40 @@ fn spotify_window() -> Option<(HWND, String)> {
     found
 }
 
-pub fn sampler() -> impl FnMut() -> Option<NowPlaying> {
+pub fn sampler(pick: Chosen) -> impl FnMut() -> Players {
     // Last cover, so a track is decoded once and not on every sample.
     let mut cached: Option<Arc<Art>> = None;
     move || {
         let (list, current) = sessions().unwrap_or_default();
         let states: Vec<_> = list.iter().map(|s| (id(s), playing(s))).collect();
-        let picked = pick_session(&states, current.as_deref());
+        let mut players: Vec<(String, String)> = Vec::new();
+        for (id, _) in &states {
+            if !players.iter().any(|(p, _)| p == id) {
+                players.push((id.clone(), app_name(id)));
+            }
+        }
+        let spotify = spotify_window()
+            .filter(|_| !players.iter().any(|(_, app)| app == "Spotify"))
+            .and_then(|(_, title)| parse_spotify_title(&title));
+        if let Some(sp) = &spotify {
+            players.push((sp.source.clone(), sp.app.clone()));
+        }
+        let choice = chosen(&pick, players.iter().map(|(id, _)| id));
+        let by_choice = choice.as_ref().and_then(|c| states.iter().position(|(id, _)| id == c));
+        let picked = by_choice.or_else(|| pick_session(&states, current.as_deref()));
         let session = picked.and_then(|i| read(&list[i]).map(|np| (np, &list[i])));
-        let spotify = spotify_window().and_then(|(_, title)| parse_spotify_title(&title));
-        let (mut np, from) = match (session, spotify) {
-            (Some((s, from)), _) if s.playing => (s, Some(from)),
-            (_, Some(sp)) if sp.playing => (sp, None),
-            (Some((s, from)), _) => (s, Some(from)),
-            (None, sp) => (sp?, None),
+        let shown = match (session, spotify) {
+            (_, Some(sp)) if choice.as_deref() == Some(SPOTIFY_WINDOW) => Some((sp, None)),
+            (Some((s, from)), _) if s.playing || by_choice.is_some() => Some((s, Some(from))),
+            (_, Some(sp)) if sp.playing => Some((sp, None)),
+            (Some((s, from)), _) => Some((s, Some(from))),
+            (None, sp) => sp.map(|sp| (sp, None)),
+        };
+        let Some((mut np, from)) = shown else {
+            return Players {
+                list: players,
+                now: None,
+            };
         };
         if let Some(session) = from {
             let id = art_id(&np);
@@ -160,7 +204,10 @@ pub fn sampler() -> impl FnMut() -> Option<NowPlaying> {
             }
             np.art = cached.clone().filter(|a| a.id == id);
         }
-        Some(np)
+        Players {
+            list: players,
+            now: Some(np),
+        }
     }
 }
 
@@ -176,6 +223,7 @@ pub fn send(cmd: Command, np: &NowPlaying) {
         Command::Previous => s.TrySkipPreviousAsync(),
         Command::Toggle => s.TryTogglePlayPauseAsync(),
         Command::Next => s.TrySkipNextAsync(),
+        Command::Seek(secs) => s.TryChangePlaybackPositionAsync((secs * TICKS) as i64),
     };
     if let Ok(op) = op {
         let _ = op.join();
@@ -193,6 +241,8 @@ fn spotify_command(cmd: Command) {
         Command::Previous => PREVIOUS,
         Command::Toggle => PLAY_PAUSE,
         Command::Next => NEXT,
+        // Its window gives no timeline, so there is no bar to click.
+        Command::Seek(_) => return,
     };
     // SAFETY: posts a message to a window handle that was valid a moment ago; a stale one just fails.
     unsafe {
