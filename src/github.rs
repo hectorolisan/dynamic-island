@@ -72,7 +72,7 @@ pub fn parse_notifications(v: &Value) -> Vec<Event> {
 }
 
 /// First absolute `dir/name` that exists. Relative entries would resolve against the working dir.
-fn find_in(path: &std::ffi::OsStr, name: &str) -> Option<PathBuf> {
+pub fn find_in(path: &std::ffi::OsStr, name: &str) -> Option<PathBuf> {
     std::env::split_paths(path)
         .filter(|d| d.is_absolute())
         .map(|d| d.join(name))
@@ -85,12 +85,7 @@ fn gh_token() -> Option<String> {
     let name = if cfg!(windows) { "gh.exe" } else { "gh" };
     let mut cmd = Command::new(find_in(&std::env::var_os("PATH")?, name)?);
     cmd.args(["auth", "token"]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // CREATE_NO_WINDOW: no console flash from the GUI process.
-        cmd.creation_flags(0x0800_0000);
-    }
+    crate::system::hide_console(&mut cmd);
     let out = cmd.output().ok()?;
     let token = String::from_utf8(out.stdout).ok()?.trim().to_owned();
     (out.status.success() && !token.is_empty()).then_some(token)

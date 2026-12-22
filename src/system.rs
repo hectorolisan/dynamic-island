@@ -291,6 +291,18 @@ impl Tray {
     }
 }
 
+/// No console flash when the GUI process runs a command line program.
+pub fn hide_console(cmd: &mut std::process::Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW
+        cmd.creation_flags(0x0800_0000);
+    }
+    #[cfg(not(windows))]
+    let _ = cmd;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

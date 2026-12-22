@@ -68,6 +68,9 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
 - `src/calendar.rs`: the month next to the reminders (`grid`, Monday first); clicking a day types its date in the field.
 - `src/notes.rs`: plain text notes in `<data_dir>/notes.json`, saved 1 s after the last key and on exit. `config::load_json` sets a broken
   file aside instead of letting the next save overwrite it.
+- `src/convert.rs`: dropped files to another format, next to the original (`reserve` never overwrites). Pictures with the `image`
+  crate; sound and video with `ffmpeg` and documents with LibreOffice only when they are installed. Dragging files over the island opens
+  the tab (`IslandApp::drops`). winit has no drag and drop on Wayland.
 - `src/icons.rs`: line icons as polylines and circles on a 16×16 grid.
 - Text fields (`widgets::field`): the island never takes focus, so `IslandApp::keyboard` borrows it while a field is focused
   (`system::take_focus`), keeps the island open and gives it back after.

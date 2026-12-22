@@ -3,7 +3,9 @@ use crate::{
     ai::Ai,
     clipboard::Clipboard,
     clock::Clock,
-    config, credit,
+    config,
+    convert::Convert,
+    credit,
     hotkeys::{self, Hotkey, Hotkeys},
     icons::Icon,
     media::Media,
@@ -60,11 +62,12 @@ pub enum Tab {
     Ai,
     Notifications,
     Clipboard,
+    Convert,
     Stats,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 8] = [
+    pub const ALL: [Tab; 9] = [
         Tab::Clock,
         Tab::Agenda,
         Tab::Notes,
@@ -72,6 +75,7 @@ impl Tab {
         Tab::Ai,
         Tab::Notifications,
         Tab::Clipboard,
+        Tab::Convert,
         Tab::Stats,
     ];
 
@@ -85,6 +89,7 @@ impl Tab {
             Tab::Ai => "ai",
             Tab::Notifications => "notifications",
             Tab::Clipboard => "clipboard",
+            Tab::Convert => "convert",
             Tab::Stats => "stats",
         }
     }
@@ -98,6 +103,7 @@ impl Tab {
             Tab::Ai => t("IA", "AI"),
             Tab::Notifications => t("Avisos", "Alerts"),
             Tab::Clipboard => t("Portapapeles", "Clipboard"),
+            Tab::Convert => t("Convertir", "Convert"),
             Tab::Stats => t("Sistema", "System"),
         }
     }
@@ -111,6 +117,7 @@ impl Tab {
             Tab::Ai => Icon::Spark,
             Tab::Notifications => Icon::Bell,
             Tab::Clipboard => Icon::Clipboard,
+            Tab::Convert => Icon::Convert,
             Tab::Stats => Icon::Pulse,
         }
     }
@@ -150,6 +157,7 @@ pub struct IslandApp {
     clock: Clock,
     reminders: Reminders,
     notes: Notes,
+    convert: Convert,
     stats: Stats,
     update: Update,
     clipboard: Clipboard,
@@ -191,6 +199,7 @@ impl IslandApp {
             clock: Clock::default(),
             reminders: Reminders::new(),
             notes: Notes::new(),
+            convert: Convert::default(),
             stats: Stats::new(&cc.egui_ctx),
             update: Update::new(&cc.egui_ctx),
             clipboard: Clipboard::new(&cc.egui_ctx),
@@ -236,6 +245,24 @@ impl IslandApp {
     }
 
     /// Expands on hover, collapses shortly after the pointer leaves. Hovering ends a hotkey pin.
+    /// Files dragged over the island open the converter, which stays open after the drop until the pointer comes and goes.
+    fn drops(&mut self, ctx: &egui::Context) {
+        if self.state.hidden.iter().any(|h| h == Tab::Convert.key()) {
+            return;
+        }
+        let (over, dropped) = ctx.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.clone()));
+        if over || !dropped.is_empty() {
+            self.switch(Tab::Convert, false);
+            self.last_hover = Instant::now();
+            self.expanded = true;
+        }
+        let files: Vec<_> = dropped.into_iter().map(|f| f.path().into()).collect();
+        if !files.is_empty() {
+            self.convert.drop_files(files);
+            self.pinned = true;
+        }
+    }
+
     fn hover(&mut self, ctx: &egui::Context) {
         let hovered = ctx.input(|i| i.pointer.hover_pos().is_some());
         if self.typing.is_some() || (self.pinned && !hovered) {
@@ -366,6 +393,10 @@ impl IslandApp {
             }
             match self.tab {
                 Tab::Clock => self.clock.ui(ui, p),
+                Tab::Convert => {
+                    let over = ui.input(|i| !i.raw.hovered_files.is_empty());
+                    self.convert.ui(ui, p, over);
+                }
                 Tab::Stats => self.stats.ui(ui, p),
                 Tab::Clipboard => self.clipboard.ui(ui, p),
                 Tab::Media => self.media.ui(ui, p),
@@ -641,6 +672,7 @@ impl eframe::App for IslandApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.drops(&ctx);
         self.hover(&ctx);
         let t = ctx.animate_bool_with_time_and_easing(
             ui.scope_id().with("expand"),
