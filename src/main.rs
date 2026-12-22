@@ -18,6 +18,7 @@ mod notes;
 mod notify;
 mod poll;
 mod reminders;
+mod search;
 mod stats;
 mod system;
 mod theme;

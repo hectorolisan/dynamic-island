@@ -47,6 +47,19 @@ pub fn t(es: &'static str, en: &'static str) -> &'static str {
     }
 }
 
+/// Lowercase without accents, to compare what people type.
+pub fn fold(text: &str) -> String {
+    let plain = |c| match c {
+        'á' | 'à' | 'ä' | 'â' => 'a',
+        'é' | 'è' | 'ë' | 'ê' => 'e',
+        'í' | 'ì' | 'ï' | 'î' => 'i',
+        'ó' | 'ò' | 'ö' | 'ô' => 'o',
+        'ú' | 'ù' | 'ü' | 'û' => 'u',
+        c => c,
+    };
+    text.chars().flat_map(char::to_lowercase).map(plain).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

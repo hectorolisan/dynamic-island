@@ -12,6 +12,7 @@ use crate::{
     notes::Notes,
     notify::Notifications,
     reminders::Reminders,
+    search::Search,
     stats::Stats,
     system::{self, Action, Tray},
     theme,
@@ -57,6 +58,7 @@ pub fn size_at(t: f32, expanded: Vec2) -> Vec2 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Clock,
+    Search,
     Agenda,
     Notes,
     Media,
@@ -68,8 +70,9 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 9] = [
+    pub const ALL: [Tab; 10] = [
         Tab::Clock,
+        Tab::Search,
         Tab::Agenda,
         Tab::Notes,
         Tab::Media,
@@ -84,6 +87,7 @@ impl Tab {
     pub fn key(self) -> &'static str {
         match self {
             Tab::Clock => "clock",
+            Tab::Search => "search",
             Tab::Agenda => "agenda",
             Tab::Notes => "notes",
             Tab::Media => "media",
@@ -98,6 +102,7 @@ impl Tab {
     pub fn label(self) -> &'static str {
         match self {
             Tab::Clock => t("Reloj", "Clock"),
+            Tab::Search => t("Buscar", "Search"),
             Tab::Agenda => t("Agenda", "Agenda"),
             Tab::Notes => t("Notas", "Notes"),
             Tab::Media => "Media",
@@ -112,6 +117,7 @@ impl Tab {
     pub fn icon(self) -> Icon {
         match self {
             Tab::Clock => Icon::Clock,
+            Tab::Search => Icon::Search,
             Tab::Agenda => Icon::Calendar,
             Tab::Notes => Icon::Page,
             Tab::Media => Icon::Note,
@@ -156,6 +162,7 @@ pub struct IslandApp {
     monitor_changed: Instant,
     state: config::State,
     clock: Clock,
+    search: Search,
     reminders: Reminders,
     notes: Notes,
     convert: Convert,
@@ -200,6 +207,7 @@ impl IslandApp {
             monitor_changed: Instant::now(),
             state,
             clock: Clock::default(),
+            search: Search::new(&cc.egui_ctx),
             reminders: Reminders::new(),
             notes: Notes::new(),
             convert: Convert::default(),
@@ -382,10 +390,11 @@ impl IslandApp {
             ui.ctx().request_repaint();
         }
         // These scroll only their list, so the heatmap, the month and the note stay put.
-        if !self.settings && matches!(self.tab, Tab::Notifications | Tab::Agenda | Tab::Notes) {
+        if !self.settings && matches!(self.tab, Tab::Notifications | Tab::Agenda | Tab::Notes | Tab::Search) {
             match self.tab {
                 Tab::Agenda => self.reminders.ui(ui, p),
                 Tab::Notes => self.notes.ui(ui, p),
+                Tab::Search => self.search.ui(ui, p),
                 _ => self.notifications.ui(ui, p),
             }
             return;
@@ -408,7 +417,7 @@ impl IslandApp {
                 Tab::Clipboard => self.clipboard.ui(ui, p),
                 Tab::Media => self.media.ui(ui, p),
                 Tab::Ai => self.ai.ui(ui, p),
-                Tab::Agenda | Tab::Notes | Tab::Notifications => {}
+                Tab::Agenda | Tab::Notes | Tab::Notifications | Tab::Search => {}
             }
         });
     }
@@ -703,6 +712,7 @@ impl eframe::App for IslandApp {
         let showing = |tab| self.expanded && !self.settings && self.tab == tab;
         self.stats.set_visible(showing(Tab::Stats));
         self.weather.set_visible(showing(Tab::Clock));
+        self.search.set_visible(showing(Tab::Search));
         self.ai.set_visible(showing(Tab::Ai));
         self.media.set_visible(showing(Tab::Media));
         let p = theme::palette(ctx.theme());
