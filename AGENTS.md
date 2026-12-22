@@ -11,7 +11,7 @@ notifications, clipboard and system stats. Visible text is in Spanish (default) 
 
 ## Commands
 
-- `cargo run` — run in debug
+- `cargo run` — run in debug (`ISLAND_TAB=<Tab::key>` opens it pinned on that tab)
 - `cargo build --release` — optimized binary (`opt-level = "s"`, LTO, stripped, `panic = "abort"`)
 - `cargo fmt --check` / `cargo fmt` — formatting (`rustfmt.toml`)
 - `cargo clippy --all-targets -- -D warnings` — lint
@@ -60,7 +60,11 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   and pruned when entries leave the history. Clicking an entry writes it back with a UI-thread `arboard::Clipboard`.
   Content tagged by password managers is skipped (`ExcludeClipboardContentFromMonitorProcessing` on Windows,
   `org.nspasteboard.ConcealedType` on macOS; Linux can't see the hint through arboard). "Vaciar" clears the history but
-  remembers the last hash so the current clipboard is not re-added.
+  remembers the last hash so the current clipboard is not re-added. Pinned entries (`Entry::pinned`, an atomic the UI flips) go first,
+  survive "Vaciar" and the cap, and their texts are kept in `<data_dir>/pins.json`.
+- `src/icons.rs`: line icons as polylines on a 16×16 grid.
+- Text fields (`widgets::field`): the island never takes focus, so `IslandApp::keyboard` borrows it while a field is focused
+  (`system::take_focus`), keeps the island open and gives it back after.
 - `src/media/`: `mod.rs` is platform-neutral (`NowPlaying`, `Command`, `app_name`, `parse_tabbed`, UI with hand-painted transport icons); each OS file
   exposes `sampler()` and `send(cmd, np)`. Windows uses GSMTC (`windows` crate, `.join()` blocks), picking a playing session from `GetSessions` (`pick_session`), with a Spotify fallback that reads its window title and sends `WM_APPCOMMAND` (Spotify only joins GSMTC with its media-key overlay on), Linux MPRIS over
   D-Bus, macOS `osascript` against Spotify/Music because MediaRemote is closed to third-party apps since 15.4

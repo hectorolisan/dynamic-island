@@ -103,6 +103,44 @@ pub fn flatten_window(window: &impl raw_window_handle::HasWindowHandle) {
 #[cfg(not(target_os = "windows"))]
 pub fn flatten_window(_cc: &eframe::CreationContext<'_>) {}
 
+/// The island refuses focus, so a text field has to ask for it. Returns the window to give it back to.
+#[cfg(target_os = "windows")]
+pub fn take_focus(window: &impl raw_window_handle::HasWindowHandle) -> isize {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, SetForegroundWindow, SetWindowLongPtrW, WS_EX_NOACTIVATE,
+    };
+    let Some(hwnd) = hwnd(window) else { return 0 };
+    // SAFETY: valid HWND of our own window.
+    unsafe {
+        let front = GetForegroundWindow();
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex & !(WS_EX_NOACTIVATE.0 as isize));
+        let _ = SetForegroundWindow(hwnd);
+        front.0 as isize
+    }
+}
+
+/// Returns the focus to `previous` unless the user already moved to another window.
+#[cfg(target_os = "windows")]
+pub fn give_back_focus(window: &impl raw_window_handle::HasWindowHandle, previous: isize) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+    // SAFETY: a stale handle only makes the call fail.
+    unsafe {
+        if hwnd(window) == Some(GetForegroundWindow()) {
+            let _ = SetForegroundWindow(HWND(previous as *mut _));
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn take_focus<T>(_window: &T) -> isize {
+    0
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn give_back_focus<T>(_window: &T, _previous: isize) {}
+
 /// Clicks on the island must not pull focus away from the app the user is typing in. winit rewrites the extended
 /// style when it handles some window changes, so call this every frame: it only writes when the flag is gone.
 #[cfg(target_os = "windows")]

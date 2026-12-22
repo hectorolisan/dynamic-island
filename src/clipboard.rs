@@ -1,4 +1,6 @@
+use crate::config;
 use crate::i18n::t;
+use crate::icons::Icon;
 use crate::poll::{self, Shared};
 use crate::theme::{self, Palette};
 use crate::widgets;
@@ -10,6 +12,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 const LIMIT: usize = 30;
+/// Room for the pin button on the right of a card.
+const PIN: f32 = 24.0;
+/// Pinned texts, kept between runs.
+const PINS: &str = "pins.json";
 const CODE_HINTS: [&str; 22] = [
     "fn ",
     "let ",
@@ -92,6 +98,19 @@ pub struct Entry {
     pub kind: Kind,
     pub content: Content,
     hash: u64,
+    /// Set by the UI, read by the sampler: pinned entries go first and survive "Clear" and the cap.
+    pinned: AtomicBool,
+}
+
+impl Entry {
+    pub fn pinned(&self) -> bool {
+        self.pinned.load(Ordering::Relaxed)
+    }
+
+    /// `query` must be lowercase. Images only match an empty one.
+    pub fn matches(&self, query: &str) -> bool {
+        query.is_empty() || matches!(&self.content, Content::Text(t) if t.to_lowercase().contains(query))
+    }
 }
 
 /// Heuristic: enough code-like signals (symbols, keywords, indentation, line endings).
@@ -126,7 +145,7 @@ fn hash_of(content: &Content) -> u64 {
     h.finish()
 }
 
-/// Newest first, no duplicates, capped at `LIMIT`.
+/// Newest first, no duplicates, capped at `LIMIT` plus the pinned ones.
 #[derive(Default)]
 pub struct History {
     entries: VecDeque<Arc<Entry>>,
@@ -141,6 +160,7 @@ impl History {
         if self.last.replace(hash) == Some(hash) {
             return false;
         }
+        let pinned = self.entries.iter().any(|e| e.hash == hash && e.pinned());
         self.entries.retain(|e| e.hash != hash);
         let kind = match &content {
             Content::Text(t) if looks_like_code(t) => Kind::Code,
@@ -154,18 +174,42 @@ impl History {
             kind,
             content,
             hash,
+            pinned: AtomicBool::new(pinned),
         }));
-        self.entries.truncate(LIMIT);
+        let mut loose = 0;
+        self.entries.retain(|e| {
+            loose += usize::from(!e.pinned());
+            e.pinned() || loose <= LIMIT
+        });
         true
+    }
+
+    /// Puts back the texts pinned in an earlier run.
+    pub fn restore(&mut self, pins: Vec<String>) {
+        for text in pins.into_iter().rev() {
+            self.push(Content::Text(text));
+            self.entries[0].pinned.store(true, Ordering::Relaxed);
+        }
+        self.last = None;
+    }
+
+    pub fn pins(&self) -> Vec<String> {
+        let text = |e: &Arc<Entry>| match &e.content {
+            Content::Text(t) => Some(t.clone()),
+            Content::Image { .. } => None,
+        };
+        self.entries.iter().filter(|e| e.pinned()).filter_map(text).collect()
     }
 
     /// Keeps `last`, so the content still on the clipboard does not come right back.
     pub fn clear(&mut self) {
-        self.entries.clear();
+        self.entries.retain(|e| e.pinned());
     }
 
     pub fn list(&self) -> Vec<Arc<Entry>> {
-        self.entries.iter().cloned().collect()
+        let mut list: Vec<_> = self.entries.iter().cloned().collect();
+        list.sort_by_key(|e| !e.pinned());
+        list
     }
 }
 
@@ -203,6 +247,8 @@ fn concealed() -> bool {
 fn sampler(clear: Arc<AtomicBool>) -> impl FnMut() -> Vec<Arc<Entry>> {
     let mut board = arboard::Clipboard::new().ok();
     let mut history = History::default();
+    let mut saved: Vec<String> = config::load_json(PINS);
+    history.restore(saved.clone());
     move || {
         if clear.swap(false, Ordering::Relaxed) {
             history.clear();
@@ -220,6 +266,11 @@ fn sampler(clear: Arc<AtomicBool>) -> impl FnMut() -> Vec<Arc<Entry>> {
                 });
             }
         }
+        let pins = history.pins();
+        if pins != saved {
+            config::save_json(PINS, &pins);
+            saved = pins;
+        }
         history.list()
     }
 }
@@ -228,6 +279,7 @@ pub struct Clipboard {
     data: Shared<Vec<Arc<Entry>>>,
     clear: Arc<AtomicBool>,
     filter: Filter,
+    query: String,
     textures: HashMap<u64, egui::TextureHandle>,
     writer: Option<arboard::Clipboard>,
 }
@@ -240,6 +292,7 @@ impl Clipboard {
             data: poll::spawn(ctx, Duration::from_secs(1), true, move || sampler(flag)),
             clear,
             filter: Filter::All,
+            query: String::new(),
             textures: HashMap::new(),
             writer: None,
         }
@@ -280,28 +333,46 @@ impl Clipboard {
                     self.clear.store(true, Ordering::Relaxed);
                     self.data.wake();
                 }
+                widgets::field(ui, p, &mut self.query, t("Buscar", "Search"), 130.0);
             });
         });
-        let shown: Vec<_> = entries.iter().filter(|e| self.filter.matches(e.kind)).collect();
+        let query = self.query.trim().to_lowercase();
+        let shown: Vec<_> = entries
+            .iter()
+            .filter(|e| self.filter.matches(e.kind) && e.matches(&query))
+            .collect();
         if shown.is_empty() {
-            ui.label(RichText::new(t("Nada copiado todavía", "Nothing copied yet")).color(p.muted));
+            let text = if entries.is_empty() {
+                t("Nada copiado todavía", "Nothing copied yet")
+            } else {
+                t("Sin resultados", "No results")
+            };
+            ui.label(RichText::new(text).color(p.muted));
         }
         for entry in shown {
-            let clicked = widgets::card(ui, p, 10, |ui| {
+            let card = widgets::card(ui, p, 10, |ui| {
                 let width = ui.available_width();
                 ui.set_width(width);
                 let right_top = ui.max_rect().right_top();
                 ui.horizontal(|ui| {
-                    ui.set_max_width(width - widgets::CHIP.x - 8.0);
+                    ui.set_max_width(width - widgets::CHIP.x - PIN - 8.0);
                     self.preview(ui, p, entry);
                 });
-                widgets::chip(ui.painter(), p, right_top, entry.kind.label());
-            })
-            .response
-            .interact(egui::Sense::click())
-            .on_hover_text("Clic para copiar")
-            .clicked();
-            if clicked {
+                widgets::chip(ui.painter(), p, right_top - egui::vec2(PIN, 0.0), entry.kind.label());
+                egui::Rect::from_min_size(right_top - egui::vec2(18.0, 0.0), egui::Vec2::splat(18.0))
+            });
+            let copy = card
+                .response
+                .interact(egui::Sense::click())
+                .on_hover_text(t("Clic para copiar", "Click to copy"));
+            // After the card, so the pin gets its own clicks.
+            let id = ui.scope_id().with(("pin", entry.id));
+            let pin =
+                widgets::icon_button(ui, p, card.inner, id, Icon::Pin, entry.pinned()).on_hover_text(t("Fijar", "Pin"));
+            if pin.clicked() {
+                entry.pinned.store(!entry.pinned(), Ordering::Relaxed);
+                self.data.wake();
+            } else if copy.clicked() {
                 self.copy(entry);
             }
         }
@@ -392,6 +463,34 @@ mod tests {
             h.push(Content::Text(i.to_string()));
         }
         assert_eq!(h.list().len(), LIMIT);
+    }
+
+    #[test]
+    fn pins_go_first_and_survive_clear_and_cap() {
+        let mut h = History::default();
+        h.restore(vec!["fijo".into()]);
+        for i in 0..LIMIT + 5 {
+            h.push(Content::Text(i.to_string()));
+        }
+        assert_eq!(h.list().len(), LIMIT + 1);
+        assert!(h.list()[0].pinned());
+        h.push(Content::Text("fijo".into()));
+        assert_eq!(h.pins(), ["fijo"]);
+        h.clear();
+        assert_eq!(h.list().len(), 1);
+    }
+
+    #[test]
+    fn search_ignores_case_and_images() {
+        let mut h = History::default();
+        h.push(Content::Text("Hola Mundo".into()));
+        h.push(Content::Image {
+            width: 1,
+            height: 1,
+            rgba: vec![0; 4],
+        });
+        let found = |q: &str| h.list().iter().filter(|e| e.matches(q)).count();
+        assert_eq!((found(""), found("mundo"), found("nada")), (2, 1, 0));
     }
 
     #[test]

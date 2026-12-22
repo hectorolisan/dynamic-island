@@ -1,4 +1,5 @@
 //! Shared painted widgets for the island panes (cards, meters, rings, chips).
+use crate::icons::Icon;
 use crate::theme::Palette;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Shape, Stroke, Vec2, pos2, vec2};
 use std::f32::consts::{FRAC_PI_2, TAU};
@@ -18,6 +19,25 @@ pub fn card<R>(
         .corner_radius(CARD_RADIUS)
         .inner_margin(margin)
         .show(ui, add)
+}
+
+/// One-line text field in the island look.
+pub fn field(ui: &mut egui::Ui, p: &Palette, text: &mut String, hint: &str, width: f32) -> egui::Response {
+    ui.add(
+        egui::TextEdit::singleline(text)
+            .hint_text(egui::RichText::new(hint).color(p.muted))
+            .background_color(p.card)
+            .margin(egui::Margin::symmetric(8, 4))
+            .desired_width(width),
+    )
+}
+
+/// Clickable icon that lights up on hover, `on` keeps it lit.
+pub fn icon_button(ui: &mut egui::Ui, p: &Palette, rect: Rect, id: egui::Id, icon: Icon, on: bool) -> egui::Response {
+    let response = ui.interact(rect, id, Sense::click());
+    let color = if on || response.hovered() { p.fg } else { p.muted };
+    icon.paint(ui.painter(), rect.center(), 13.0, color);
+    response
 }
 
 /// Thick rounded progress bar.
