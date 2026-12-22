@@ -119,4 +119,4 @@ dynamic-island/
 
 Developed by Héctor Olivares Sánchez.
 
-Inspired by [qnot.ch](https://qnot.ch/) and [Venu](https://venu.nakulsrivastava.com/).
+Inspired by [qnot.ch](https://qnot.ch/), [Venu](https://venu.nakulsrivastava.com/) and [PixelPerch](https://github.com/Rover1218/PixelPerch).

@@ -1,5 +1,5 @@
 //! Windows switches without a public API for desktop apps: airplane mode, night light and which screens are on.
-//! What they look like inside was learnt from PixelPerch, see THIRD-PARTY-NOTICES.md.
+//! What they look like inside was learnt from https://github.com/Rover1218/PixelPerch.
 use crate::controls::Display;
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows::Win32::Devices::Display::{
