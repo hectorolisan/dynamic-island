@@ -10,6 +10,7 @@ mod credit;
 mod github;
 mod hotkeys;
 mod i18n;
+mod icons;
 mod media;
 mod notify;
 mod poll;

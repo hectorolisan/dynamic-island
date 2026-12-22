@@ -27,6 +27,8 @@ const CREDIT_HEIGHT: f32 = 22.0;
 /// Seconds for the expand/collapse animation.
 const ANIMATION: f32 = 0.22;
 
+/// Time for the OS to hand over the keyboard after a click on a text field.
+const FOCUS_GRACE: Duration = Duration::from_millis(500);
 /// How often to look for a fullscreen app in front.
 const COVER_CHECK: Duration = Duration::from_secs(1);
 /// The OS may shove windows around right after a display change: keep placing the island for this long.
@@ -130,6 +132,8 @@ pub struct IslandApp {
     /// Hidden for now behind a fullscreen app.
     covered: bool,
     checked_cover: Instant,
+    /// A text field has the keyboard: since when, and the window that had it before.
+    typing: Option<(Instant, isize)>,
     autostart: bool,
 }
 
@@ -142,12 +146,13 @@ impl IslandApp {
         system::flatten_window(cc);
         system::no_activate(cc);
         system::init_autostart();
+        let tab = debug_tab();
         Self {
             expanded: false,
-            pinned: false,
+            pinned: tab.is_some(),
             settings: false,
             last_hover: Instant::now(),
-            tab: Tab::Clock,
+            tab: tab.unwrap_or(Tab::Clock),
             switched: Instant::now(),
             placed_for: None,
             monitor_changed: Instant::now(),
@@ -163,6 +168,7 @@ impl IslandApp {
             visible: true,
             covered: false,
             checked_cover: Instant::now(),
+            typing: None,
             autostart: system::autostart_enabled(),
         }
     }
@@ -197,9 +203,10 @@ impl IslandApp {
 
     /// Expands on hover, collapses shortly after the pointer leaves. Hovering ends a hotkey pin.
     fn hover(&mut self, ctx: &egui::Context) {
-        if self.pinned && ctx.input(|i| i.pointer.hover_pos().is_none()) {
+        let hovered = ctx.input(|i| i.pointer.hover_pos().is_some());
+        if self.typing.is_some() || (self.pinned && !hovered) {
             self.expanded = true;
-        } else if ctx.input(|i| i.pointer.hover_pos().is_some()) {
+        } else if hovered {
             self.pinned = false;
             self.last_hover = Instant::now();
             self.expanded = true;
@@ -210,6 +217,28 @@ impl IslandApp {
             } else {
                 ctx.request_repaint_after(CLOSE_DELAY);
             }
+        }
+    }
+
+    /// Lends the keyboard to the island while a text field is focused; clicking another window ends it.
+    fn keyboard(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        match (ctx.text_edit_focused(), self.typing) {
+            (true, None) => {
+                self.typing = Some((Instant::now(), system::take_focus(frame)));
+                ctx.send_viewport_cmd(ViewportCommand::Focus);
+            }
+            (true, Some((since, _))) => {
+                let focused = ctx.input(|i| i.viewport().focused).unwrap_or(true);
+                if !focused && since.elapsed() > FOCUS_GRACE {
+                    ctx.memory_mut(|m| m.stop_text_input());
+                }
+            }
+            (false, Some((_, previous))) => {
+                self.typing = None;
+                self.last_hover = Instant::now();
+                system::give_back_focus(frame, previous);
+            }
+            (false, None) => system::keep_no_activate(frame),
         }
     }
 
@@ -432,6 +461,12 @@ impl IslandApp {
     }
 }
 
+/// Debug builds open pinned on the tab named in `ISLAND_TAB` (a `Tab::key`), to look at one without the mouse.
+fn debug_tab() -> Option<Tab> {
+    let key = std::env::var("ISLAND_TAB").ok().filter(|_| cfg!(debug_assertions))?;
+    Tab::ALL.into_iter().find(|t| t.key() == key)
+}
+
 /// Pane opacity `secs` after a tab switch (cubic out).
 pub fn fade_in(secs: f32) -> f32 {
     egui::emath::easing::cubic_out((secs / TAB_ANIMATION).clamp(0.0, 1.0))
@@ -553,7 +588,6 @@ impl eframe::App for IslandApp {
             egui::emath::easing::cubic_out,
         );
         self.place_window(&ctx, t);
-        system::keep_no_activate(frame);
         self.clock.update(&ctx);
         self.notifications.update(&ctx);
         if !shown_tabs(&self.state.hidden).contains(&self.tab) {
@@ -588,6 +622,7 @@ impl eframe::App for IslandApp {
                     self.collapsed(ui, &p);
                 }
             });
+        self.keyboard(&ctx, frame);
     }
 }
 

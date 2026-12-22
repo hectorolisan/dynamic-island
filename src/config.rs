@@ -82,6 +82,25 @@ pub struct State {
     pub over_fullscreen: bool,
 }
 
+/// Reads a JSON list the app keeps in the data dir (`pins.json`, ...); missing or broken files are empty.
+pub fn load_json<T: serde::de::DeserializeOwned + Default>(name: &str) -> T {
+    std::fs::read_to_string(data_dir().join(name))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+/// Writes through a temp file, so a crash never leaves half a file.
+pub fn save_json<T: Serialize>(name: &str, value: &T) {
+    let Ok(text) = serde_json::to_string(value) else { return };
+    ensure_data_dir();
+    let path = data_dir().join(name);
+    let tmp = path.with_extension("tmp");
+    if std::fs::write(&tmp, text).is_ok() {
+        let _ = std::fs::rename(tmp, path);
+    }
+}
+
 pub fn parse_state(text: &str) -> State {
     toml::from_str(text).unwrap_or_default()
 }
