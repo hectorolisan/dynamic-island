@@ -50,7 +50,8 @@ impl Update {
             }
         };
         Self {
-            tag: poll::spawn(ctx, EVERY, true, make),
+            // The Store updates what it installs.
+            tag: poll::spawn(ctx, EVERY, !crate::system::from_store(), make),
         }
     }
 

@@ -225,8 +225,9 @@ mod platform {
             brightness: Panel::open().and_then(|p| p.get()).ok(),
             wifi: on(RadioKind::WiFi),
             bluetooth: on(RadioKind::Bluetooth),
-            airplane: switches::airplane(),
-            night_light: switches::night_light(),
+            // The Store does not allow undocumented ways of changing Windows settings.
+            airplane: (!crate::system::from_store()).then(switches::airplane).flatten(),
+            night_light: (!crate::system::from_store()).then(switches::night_light).flatten(),
             display: switches::display(),
         }
     }

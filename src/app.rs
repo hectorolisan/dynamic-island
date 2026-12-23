@@ -489,6 +489,8 @@ impl IslandApp {
         });
         if start.changed() {
             system::set_autostart(self.autostart);
+            // Windows keeps a startup turned off from Task Manager off.
+            self.autostart = system::autostart_enabled();
         }
         // Only Windows needs it, see `system::fullscreen_in_front`.
         if cfg!(target_os = "windows") {
