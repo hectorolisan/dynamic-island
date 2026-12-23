@@ -48,11 +48,10 @@ The island hides behind fullscreen apps and shows a button in its header when th
 
 ## Agent notifications
 
-The island shows when Claude Code or Codex finishes or waits for you. Add the hooks by hand (**Clear** in the alerts
-list empties it):
+The island shows when Claude Code or Codex finishes or waits for you (**Clear** in the alerts list empties it):
 
-- **Claude Code** (`~/.claude/settings.json`): a `command` hook on `Stop` and `Notification` running
-  `"<path>/dynamic-island" hook claude`.
+- **Claude Code** (CLI and desktop app): nothing to set up and no hooks. The island only reads the status that each
+  running session keeps in `~/.claude/sessions`.
 - **Claude usage limits**: shown automatically when the AI tab opens if you have signed in to the Claude Code CLI
   once (`claude`, then `/login`). The island reads `~/.claude/.credentials.json`, refreshes the token like Claude Code
   does and calls the same (undocumented) endpoint as `/usage`. On macOS the login lives in the Keychain, so use a
@@ -87,7 +86,8 @@ dynamic-island/
 │   ├── convert.rs       # file converter
 │   ├── usage.rs         # time spent in each app
 │   ├── update.rs        # newer release check
-│   ├── notify.rs        # agent hook events, GitHub notifications, `hook` subcommand
+│   ├── sessions.rs      # Claude Code alerts from the status of its sessions
+│   ├── notify.rs        # agent events, GitHub notifications, `hook` subcommand
 │   ├── hotkeys.rs       # global shortcuts
 │   ├── github.rs        # GitHub REST/GraphQL client (notifications, contributions)
 │   ├── system.rs        # tray icon and start with the system

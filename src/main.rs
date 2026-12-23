@@ -20,6 +20,7 @@ mod notify;
 mod poll;
 mod reminders;
 mod search;
+mod sessions;
 mod stats;
 #[cfg(target_os = "windows")]
 mod switches;

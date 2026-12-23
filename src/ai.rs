@@ -358,9 +358,8 @@ fn parse_file(agent: Agent, text: &str) -> Parsed {
 
 fn roots() -> (PathBuf, PathBuf) {
     let home = std::env::home_dir().unwrap_or_default();
-    let claude = std::env::var_os("CLAUDE_CONFIG_DIR").map_or_else(|| home.join(".claude"), PathBuf::from);
     let codex = std::env::var_os("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from);
-    (claude.join("projects"), codex.join("sessions"))
+    (crate::sessions::claude_dir().join("projects"), codex.join("sessions"))
 }
 
 fn sampler() -> impl FnMut() -> Usage {

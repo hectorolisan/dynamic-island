@@ -10,10 +10,7 @@ const TOKEN_URL: &str = "https://platform.claude.com/v1/oauth/token";
 const CLIENT_ID: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
 
 fn credentials_path() -> PathBuf {
-    let home = std::env::home_dir().unwrap_or_default();
-    std::env::var_os("CLAUDE_CONFIG_DIR")
-        .map_or_else(|| home.join(".claude"), PathBuf::from)
-        .join(".credentials.json")
+    crate::sessions::claude_dir().join(".credentials.json")
 }
 
 /// `five_hour` / `seven_day`: `utilization` in percent, `resets_at` as RFC 3339.
