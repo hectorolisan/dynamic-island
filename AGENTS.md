@@ -120,6 +120,10 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   second from its own thread (also at the monitor size and the minute, so the collapsed pill sleeps until one changes) and
   `App::logic` hides the viewport (`covered`, apart from the user's `visible`), unless `State::over_fullscreen` is on. macOS spaces and
   Linux window managers already do this.
+- Microsoft Store: `packaging/msix/build.ps1` packs the release `.exe` (identity from Partner Center, version from `Cargo.toml`); the release
+  workflow leaves it as the `microsoft-store` artifact, unsigned because the Store signs it. `system::from_store` tells that build apart: startup
+  through `StartupTask`, no release check, and no airplane mode or night light (policy 10.2.8, undocumented APIs). Update `PRIVACY.md` when
+  the app talks to a new service or stores something new.
 - `src/hotkeys.rs`: `global-hotkey` registers Ctrl+Alt+Space (pin expanded until pressed again or hovered),
   Ctrl+Alt+V (clipboard tab) and Ctrl+Alt+P (pomodoro start/pause); events go through a channel drained in
   `App::logic`. No hotkeys on Wayland (X11 only).

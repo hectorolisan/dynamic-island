@@ -99,6 +99,7 @@ dynamic-island/
 │   ├── poll.rs          # background sampler threads
 │   ├── theme.rs         # design tokens, fonts, light/dark
 │   └── credit.rs        # footer credit
+├── packaging/msix/      # Microsoft Store package
 ├── .github/workflows/   # CI: fmt, clippy, test on 3 OSes
 └── Cargo.toml
 ```
@@ -114,6 +115,8 @@ dynamic-island/
 | `cargo test` | Run unit tests |
 
 > On Linux install `libxkbcommon-dev libwayland-dev libgl1-mesa-dev libdbus-1-dev libssl-dev` first. On Windows the MSVC Build Tools are required.
+
+[Privacy policy](PRIVACY.md)
 
 ---
 

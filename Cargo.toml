@@ -29,6 +29,7 @@ raw-window-handle = "0.6.2"
 # `windows::core::interface` expands to paths of this crate.
 windows-core = "0.101.0"
 windows = { version = "0.101.0", features = [
+    "ApplicationModel",
     "Devices_Radios",
     "Media_Control",
     "Foundation",

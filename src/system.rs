@@ -15,11 +15,55 @@ fn launcher() -> Option<AutoLaunch> {
         .ok()
 }
 
+/// Runs from the Microsoft Store package. The name matters: a terminal inside another packaged app lends us its identity.
+#[cfg(target_os = "windows")]
+pub fn from_store() -> bool {
+    static FROM_STORE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        windows::ApplicationModel::Package::Current()
+            .and_then(|p| p.Id()?.Name())
+            .is_ok_and(|name| name == "hectorolisan.dynamic-island")
+    });
+    *FROM_STORE
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn from_store() -> bool {
+    false
+}
+
+/// A package can't use the `Run` key: its registry writes are private.
+#[cfg(target_os = "windows")]
+fn startup_task(set: Option<bool>) -> windows::core::Result<bool> {
+    use windows::ApplicationModel::{StartupTask, StartupTaskState};
+    let task = StartupTask::GetAsync(&APP.into())?.join()?;
+    let state = match set {
+        Some(true) => task.RequestEnableAsync()?.join()?,
+        Some(false) => {
+            task.Disable()?;
+            task.State()?
+        }
+        None => task.State()?,
+    };
+    Ok(matches!(
+        state,
+        StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy
+    ))
+}
+
 pub fn autostart_enabled() -> bool {
+    #[cfg(target_os = "windows")]
+    if from_store() {
+        return startup_task(None).unwrap_or(false);
+    }
     launcher().and_then(|l| l.is_enabled().ok()).unwrap_or(false)
 }
 
 pub fn set_autostart(on: bool) {
+    #[cfg(target_os = "windows")]
+    if from_store() {
+        let _ = startup_task(Some(on));
+        return;
+    }
     if let Some(l) = launcher() {
         let _ = if on { l.enable() } else { l.disable() };
     }
@@ -27,7 +71,8 @@ pub fn set_autostart(on: bool) {
 
 /// Enables autostart once, on the first release run; later the user's choice wins.
 pub fn init_autostart() {
-    if cfg!(debug_assertions) {
+    // The package's manifest already enables it.
+    if cfg!(debug_assertions) || from_store() {
         return;
     }
     let marker = config::data_dir().join("autostart-initialized");
