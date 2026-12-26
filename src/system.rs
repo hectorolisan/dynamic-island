@@ -248,9 +248,22 @@ fn fullscreen_in_front(own: windows::Win32::Foundation::HWND) -> bool {
 pub struct Outside {
     pub fullscreen: bool,
     /// Size and place of the monitor: egui only reads it when it paints.
-    monitor: [i32; 4],
+    pub monitor: [i32; 4],
     /// Minutes since 1970, for the clock in the pill. Also right after the computer wakes up.
     minute: i64,
+}
+
+/// Windows minimizes the windows of a monitor that goes away (lid closed, cable out), and without a taskbar entry
+/// nobody can bring the island back.
+#[cfg(target_os = "windows")]
+fn undo_minimize(own: windows::Win32::Foundation::HWND) {
+    use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible, SW_SHOWNOACTIVATE, ShowWindowAsync};
+    // SAFETY: plain calls on our own window; a hidden one stays hidden.
+    unsafe {
+        if IsIconic(own).as_bool() && IsWindowVisible(own).as_bool() {
+            let _ = ShowWindowAsync(own, SW_SHOWNOACTIVATE);
+        }
+    }
 }
 
 /// Looks outside once a second so the app can sleep until something changes.
@@ -261,6 +274,7 @@ pub fn outside(cc: &eframe::CreationContext<'_>) -> Option<Shared<Outside>> {
     let own = hwnd(cc)?.0 as isize;
     let look = move || {
         let own = HWND(own as *mut _);
+        undo_minimize(own);
         let mut info = MONITORINFO {
             cbSize: size_of::<MONITORINFO>() as u32,
             ..Default::default()

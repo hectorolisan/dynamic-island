@@ -170,8 +170,8 @@ pub struct IslandApp {
     last_hover: Instant,
     tab: Tab,
     switched: Instant,
-    /// Monitor and window size of the last placement.
-    placed_for: Option<(Vec2, Vec2)>,
+    /// Monitor (size in points, place in pixels) and window size of the last placement.
+    placed_for: Option<(Vec2, [i32; 4], Vec2)>,
     monitor_changed: Instant,
     state: config::State,
     clock: Clock,
@@ -252,11 +252,13 @@ impl IslandApp {
             return;
         };
         let size = size_at(t, expanded_on(monitor));
-        if self.placed_for.is_some_and(|(m, _)| m != monitor) {
+        // Another screen can have the same size in points.
+        let area = self.outside.as_ref().map(|o| o.get().monitor).unwrap_or_default();
+        if self.placed_for.is_some_and(|(m, a, _)| (m, a) != (monitor, area)) {
             self.monitor_changed = Instant::now();
         }
         let settling = self.monitor_changed.elapsed() <= SETTLE;
-        if self.placed_for == Some((monitor, size)) && !settling {
+        if self.placed_for == Some((monitor, area, size)) && !settling {
             return;
         }
         if settling {
@@ -268,7 +270,7 @@ impl IslandApp {
             size,
             &self.state.position,
         )));
-        self.placed_for = Some((monitor, size));
+        self.placed_for = Some((monitor, area, size));
     }
 
     fn collapsed(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
