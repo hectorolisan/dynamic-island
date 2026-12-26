@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 pub const COLLAPSED: Vec2 = vec2(150.0, 32.0);
 const EXPANDED: Vec2 = vec2(560.0, 270.0);
 /// Width of a tab without its name.
-const TAB_ICON: f32 = 30.0;
+const TAB_ICON: f32 = 28.0;
 /// Seconds for the tab highlight slide and the pane fade-in.
 const TAB_ANIMATION: f32 = 0.2;
 /// Grace period before collapsing once the pointer leaves.
@@ -59,6 +59,7 @@ pub fn size_at(t: f32, expanded: Vec2) -> Vec2 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Clock,
+    Weather,
     Search,
     Controls,
     Agenda,
@@ -73,8 +74,9 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 12] = [
+    pub const ALL: [Tab; 13] = [
         Tab::Clock,
+        Tab::Weather,
         Tab::Search,
         Tab::Controls,
         Tab::Agenda,
@@ -92,6 +94,7 @@ impl Tab {
     pub fn key(self) -> &'static str {
         match self {
             Tab::Clock => "clock",
+            Tab::Weather => "weather",
             Tab::Search => "search",
             Tab::Controls => "controls",
             Tab::Agenda => "agenda",
@@ -109,6 +112,7 @@ impl Tab {
     pub fn label(self) -> &'static str {
         match self {
             Tab::Clock => t("Reloj", "Clock"),
+            Tab::Weather => t("Tiempo", "Weather"),
             Tab::Search => t("Buscar", "Search"),
             Tab::Controls => t("Controles", "Controls"),
             Tab::Agenda => t("Agenda", "Calendar"),
@@ -126,6 +130,7 @@ impl Tab {
     pub fn icon(self) -> Icon {
         match self {
             Tab::Clock => Icon::Clock,
+            Tab::Weather => Icon::PartCloud,
             Tab::Search => Icon::Search,
             Tab::Controls => Icon::Sliders,
             Tab::Agenda => Icon::Calendar,
@@ -429,9 +434,12 @@ impl IslandApp {
                 return;
             }
             match self.tab {
-                Tab::Clock => {
-                    self.clock.ui(ui, p);
-                    self.weather.ui(ui, p);
+                Tab::Clock => self.clock.ui(ui, p),
+                Tab::Weather => {
+                    if let Some(place) = self.weather.ui(ui, p) {
+                        self.state.place = place;
+                        config::save_state(&self.state);
+                    }
                 }
                 Tab::Controls => self.controls.ui(ui, p),
                 Tab::Usage => {
@@ -557,11 +565,6 @@ impl IslandApp {
         ) {
             i18n::set(i18n::resolve(c));
             self.state.lang = c.to_owned();
-            config::save_state(&self.state);
-        }
-        ui.add_space(6.0);
-        if let Some(place) = self.weather.settings(ui, p) {
-            self.state.place = place;
             config::save_state(&self.state);
         }
         ui.add_space(6.0);
@@ -739,7 +742,7 @@ impl eframe::App for IslandApp {
             .set_visible(!self.state.hidden.iter().any(|h| h == Tab::Clipboard.key()));
         let showing = |tab| self.expanded && !self.settings && self.tab == tab;
         self.stats.set_visible(showing(Tab::Stats));
-        self.weather.set_visible(showing(Tab::Clock));
+        self.weather.set_visible(showing(Tab::Weather));
         self.search.set_visible(showing(Tab::Search));
         self.controls.set_visible(showing(Tab::Controls));
         self.ai.set_visible(showing(Tab::Ai));
