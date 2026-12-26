@@ -36,7 +36,7 @@ working. The app keeps no copy of that login or of the GitHub token.
 
 ## Your choices
 
-- **Weather**: remove the city in settings.
+- **Weather**: remove the city in its tab, or hide the tab in settings.
 - **GitHub**: remove the token or sign out of the GitHub CLI, then restart the app.
 - **Anthropic**: hide the AI tab in settings, or sign out of Claude Code.
 - **Clipboard**: hide its tab in settings and it stops being read, or clear the history.
