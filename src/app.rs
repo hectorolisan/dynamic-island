@@ -635,21 +635,21 @@ fn position_label(choice: &str) -> &'static str {
     }
 }
 
-/// Label plus one selectable option per choice; returns the clicked one.
-/// Runs `add` with checkmarks and selected options drawn in `color`.
+/// Runs `add` with checkmarks and selected options drawn in `color`. No `scope`: it breaks the wrapping of a row.
 fn tinted<R>(ui: &mut egui::Ui, color: egui::Color32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    ui.scope(|ui| {
-        let v = ui.visuals_mut();
-        v.selection.bg_fill = color.linear_multiply(0.22);
-        v.selection.stroke = egui::Stroke::new(1.0, color);
-        for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
-            w.fg_stroke.color = color;
-        }
-        add(ui)
-    })
-    .inner
+    let style = ui.style().clone();
+    let v = ui.visuals_mut();
+    v.selection.bg_fill = color.linear_multiply(0.22);
+    v.selection.stroke = egui::Stroke::new(1.0, color);
+    for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
+        w.fg_stroke.color = color;
+    }
+    let out = add(ui);
+    ui.set_style(style);
+    out
 }
 
+/// Label plus one selectable option per choice; returns the clicked one.
 fn choice<'a>(
     ui: &mut egui::Ui,
     p: &theme::Palette,
@@ -783,6 +783,26 @@ mod tests {
         assert_eq!(size_at(2.0, EXPANDED), EXPANDED);
         let mid = size_at(0.5, EXPANDED);
         assert!(mid.x > COLLAPSED.x && mid.x < EXPANDED.x && mid.y == mid.y.round());
+    }
+
+    #[test]
+    fn tinted_checkboxes_wrap_inside_the_row() {
+        let mut rects = Vec::new();
+        let mut out = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+            rects.clear();
+            ui.set_max_width(300.0);
+            let left = ui.max_rect().left();
+            ui.horizontal_wrapped(|ui| {
+                for _ in 0..9 {
+                    let r = tinted(ui, egui::Color32::RED, |ui| ui.checkbox(&mut true, "Clipboard"));
+                    rects.push(r.rect.translate(vec2(-left, 0.0)));
+                }
+            });
+        });
+        out.textures_delta.clear();
+        assert!(rects.iter().all(|r| r.left() >= 0.0 && r.right() <= 300.0), "{rects:?}");
+        assert!(rects[8].top() - rects[0].top() < 120.0, "{rects:?}");
+        assert!(rects[8].top() > rects[0].top());
     }
 
     #[test]
