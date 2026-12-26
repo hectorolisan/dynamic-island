@@ -146,6 +146,27 @@ impl Tab {
     }
 }
 
+/// How alerts come into the pill (`State::toast`), empty for the default.
+pub const TOASTS: [&str; 3] = ["", "side", "none"];
+/// Seconds an alert takes to push the clock out, and the clock to come back.
+const SWAP: f32 = 0.35;
+
+/// Offsets of what enters and what leaves a pill of `size`, `t` (0 to 1) into the change.
+fn swap_offsets(choice: &str, t: f32, size: Vec2) -> (Vec2, Vec2) {
+    let from = match choice {
+        "side" => vec2(size.x, 0.0),
+        _ => vec2(0.0, size.y),
+    };
+    (from * (1.0 - t), from * -t)
+}
+
+/// What the pill shows, `None` for the clock, and what it showed before.
+struct Pill {
+    now: Option<String>,
+    before: Option<String>,
+    changed: Instant,
+}
+
 pub const POSITIONS: [&str; 3] = ["left", "", "right"];
 
 /// Top position (`left`, `right`, else center) for a window of `size` on a monitor of `monitor` width.
@@ -178,6 +199,7 @@ pub struct IslandApp {
     /// Monitor (size in points, place in pixels) and window size of the last placement.
     placed_for: Option<(Vec2, [i32; 4], Vec2)>,
     monitor_changed: Instant,
+    pill: Pill,
     state: config::State,
     clock: Clock,
     search: Search,
@@ -226,6 +248,11 @@ impl IslandApp {
             switched: Instant::now(),
             placed_for: None,
             monitor_changed: Instant::now(),
+            pill: Pill {
+                now: None,
+                before: None,
+                changed: Instant::now(),
+            },
             state,
             clock: Clock::default(),
             search: Search::new(&cc.egui_ctx),
@@ -279,10 +306,33 @@ impl IslandApp {
     }
 
     fn collapsed(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
-        ui.centered_and_justified(|ui| match self.notifications.toast() {
-            Some(toast) => ui.add(egui::Label::new(RichText::new(toast).small().color(p.brand)).truncate()),
-            None => ui.label(self.clock.compact(p)),
-        });
+        let toast = self.notifications.toast();
+        if toast != self.pill.now {
+            self.pill.before = std::mem::replace(&mut self.pill.now, toast);
+            self.pill.changed = Instant::now();
+        }
+        let rect = ui.max_rect();
+        let paint = |text: &Option<String>, offset: Vec2, opacity: f32| {
+            let text: egui::WidgetText = match text {
+                Some(toast) => RichText::new(toast).small().color(p.brand).into(),
+                None => self.clock.compact(p).into(),
+            };
+            let wrap = Some(egui::TextWrapMode::Truncate);
+            let galley = text.into_galley(ui, wrap, rect.width(), egui::TextStyle::Body);
+            let mut painter = ui.painter().with_clip_rect(rect);
+            painter.multiply_opacity(opacity);
+            painter.galley(rect.center() - galley.size() / 2.0 + offset, galley, p.fg);
+        };
+        let t = (self.pill.changed.elapsed().as_secs_f32() / SWAP).min(1.0);
+        if t >= 1.0 || self.pill.now == self.pill.before || self.state.toast == "none" {
+            paint(&self.pill.now, Vec2::ZERO, 1.0);
+            return;
+        }
+        let t = egui::emath::easing::cubic_out(t);
+        let (enter, leave) = swap_offsets(&self.state.toast, t, rect.size());
+        paint(&self.pill.before, leave, 1.0 - t);
+        paint(&self.pill.now, enter, t);
+        ui.ctx().request_repaint();
     }
 
     /// Files dragged over the island open the converter, which stays open after the drop until the pointer comes and goes.
@@ -555,6 +605,18 @@ impl IslandApp {
             self.placed_for = None;
             config::save_state(&self.state);
         }
+        let toasts = TOASTS.map(|c| (c, toast_label(c)));
+        if let Some(c) = choice(
+            ui,
+            p,
+            p.tint("yellow"),
+            t("Avisos", "Alerts"),
+            &toasts,
+            &self.state.toast,
+        ) {
+            self.state.toast = c.to_owned();
+            config::save_state(&self.state);
+        }
         if let Some(c) = choice(
             ui,
             p,
@@ -627,6 +689,14 @@ fn theme_label(choice: &str) -> &'static str {
         "light" => t("Claro", "Light"),
         "dark" => t("Oscuro", "Dark"),
         _ => t("Sistema", "System"),
+    }
+}
+
+fn toast_label(choice: &str) -> &'static str {
+    match choice {
+        "side" => t("Desde un lado", "From the side"),
+        "none" => t("Sin animación", "No animation"),
+        _ => t("Desde abajo", "From below"),
     }
 }
 
@@ -786,6 +856,15 @@ mod tests {
         assert_eq!(size_at(2.0, EXPANDED), EXPANDED);
         let mid = size_at(0.5, EXPANDED);
         assert!(mid.x > COLLAPSED.x && mid.x < EXPANDED.x && mid.y == mid.y.round());
+    }
+
+    #[test]
+    fn alerts_push_the_clock_out() {
+        let size = vec2(126.0, 32.0);
+        assert_eq!(swap_offsets("", 0.0, size), (vec2(0.0, 32.0), Vec2::ZERO));
+        assert_eq!(swap_offsets("", 1.0, size), (Vec2::ZERO, vec2(0.0, -32.0)));
+        assert_eq!(swap_offsets("side", 0.0, size), (vec2(126.0, 0.0), Vec2::ZERO));
+        assert_eq!(swap_offsets("side", 0.5, size), (vec2(63.0, 0.0), vec2(-63.0, 0.0)));
     }
 
     #[test]

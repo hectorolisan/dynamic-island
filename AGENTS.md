@@ -33,7 +33,7 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   autostart, accent color, theme (`theme::preference`), position (`place`: left/center/right), language, visible tabs
   (`State::hidden` by `Tab::key`, the clock always stays; a hidden clipboard stops polling) and the credit (only
   shown there, pinned to the bottom). All of it lives in `config::State`, kept in `IslandApp::state`. The collapsed pill (150×32) shows
-  one centered label: the agent toast if any, else `Clock::compact` (time + pomodoro as a single `LayoutJob`). `place_window` resizes the viewport and recenters it at the top
+  one centered label: the agent toast if any, else `Clock::compact` (time + pomodoro as a single `LayoutJob`). One pushes the other out over `SWAP` (`swap_offsets`, `State::toast`: from below, from the side or none). `place_window` resizes the viewport and recenters it at the top
   of the monitor whenever the size, position or monitor size (rotation, resolution) changes (`place`), and `expanded_on` shrinks the
   open island on narrow screens. Expanding/collapsing animates over `ANIMATION` (`animate_bool_with_time_and_easing`, cubic out): the window
   size follows `size_at(t)` and the old content fades out in the first half while the new one fades in. `clear_color` is transparent; the pill is an `egui::Frame`.

@@ -82,6 +82,8 @@ pub struct State {
     pub theme: String,
     /// `left`, `right` or empty for top center.
     pub position: String,
+    /// How alerts come into the pill: `side`, `none` or empty for from below.
+    pub toast: String,
     /// Tab keys (`Tab::key`) left out of the island.
     pub hidden: Vec<String>,
     /// Stay on screen over fullscreen apps.
@@ -181,6 +183,7 @@ mod tests {
             lang: "en".into(),
             theme: "dark".into(),
             position: "left".into(),
+            toast: "side".into(),
             hidden: vec!["media".into()],
             over_fullscreen: true,
             usage: true,
