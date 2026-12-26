@@ -182,7 +182,7 @@ pub fn run_hook(args: &[String]) -> i32 {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Feed {
     pub events: Vec<Event>,
-    pub activity: Option<Activity>,
+    pub activity: Activity,
 }
 
 fn sampler() -> impl FnMut() -> Feed {
@@ -190,9 +190,9 @@ fn sampler() -> impl FnMut() -> Feed {
     compact(&path);
     let mut modified: Option<SystemTime> = None;
     let mut agents = Vec::new();
-    let mut gh = github::Client::new(config::load().github_token);
+    let gh = github::Client::new(config::load().github_token);
     let mut last_gh: Option<std::time::Instant> = None;
-    let mut activity = None;
+    let mut activity = Activity::default();
     let mut claude = crate::sessions::Watcher::default();
     move || {
         for e in claude.poll(Utc::now()) {
@@ -205,12 +205,12 @@ fn sampler() -> impl FnMut() -> Feed {
         }
         if last_gh.is_none_or(|t| t.elapsed() >= Duration::from_secs(120)) {
             last_gh = Some(std::time::Instant::now());
-            activity = gh.as_mut().and_then(github::Client::fetch);
+            if let Some(gh) = &gh {
+                gh.fetch(&mut activity);
+            }
         }
         let mut events = agents.clone();
-        if let Some(a) = &activity {
-            events.extend(a.notifications.iter().cloned());
-        }
+        events.extend(activity.notifications.iter().cloned());
         events.sort_by_key(|e| std::cmp::Reverse(e.ts));
         events.truncate(KEEP);
         Feed {
@@ -267,16 +267,16 @@ impl Notifications {
 
     pub fn ui(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let feed = self.data.get();
-        let Some(a) = &feed.activity else {
+        let Some((total, days)) = &feed.activity.calendar else {
             self.list(ui, p, &feed.events);
             return;
         };
         ui.columns_const(|[left, right]| {
             self.list(left, p, &feed.events);
             right.label(RichText::new(t("Contribuciones", "Contributions")).color(p.muted));
-            heatmap(right, p, &a.days);
+            heatmap(right, p, days);
             right.label(
-                RichText::new(format!("{} {}", a.total, t("en el último año", "in the last year")))
+                RichText::new(format!("{total} {}", t("en el último año", "in the last year")))
                     .font(theme::mono(10.0))
                     .color(p.muted),
             );
@@ -386,11 +386,17 @@ pub fn level(n: u32, max: u32) -> u8 {
     }
 }
 
+/// First day to paint so that `weeks` columns end in the current week, which may be incomplete.
+fn first_day(days: usize, weeks: usize) -> usize {
+    days.div_ceil(7).saturating_sub(weeks) * 7
+}
+
+/// One column per week, Sunday on top.
 fn heatmap(ui: &mut egui::Ui, p: &Palette, days: &[u32]) {
     const CELL: f32 = 10.0;
     const GAP: f32 = 3.0;
     let weeks = ((ui.available_width() + GAP) / (CELL + GAP)).floor().max(1.0) as usize;
-    let shown = &days[days.len().saturating_sub(weeks * 7)..];
+    let shown = &days[first_day(days.len(), weeks)..];
     let (rect, _) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), 7.0 * (CELL + GAP)),
         egui::Sense::hover(),
@@ -416,6 +422,15 @@ mod tests {
         DateTime::parse_from_rfc3339("2026-12-08T10:00:00Z")
             .unwrap()
             .with_timezone(&Utc)
+    }
+
+    #[test]
+    fn heatmap_rows_are_always_the_same_weekday() {
+        // 53 weeks, the last one from a single day to complete.
+        for days in 52 * 7 + 1..=53 * 7 {
+            assert_eq!(first_day(days, 20), 33 * 7);
+        }
+        assert_eq!(first_day(10, 20), 0);
     }
 
     #[test]

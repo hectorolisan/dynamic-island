@@ -11,10 +11,21 @@ const CALENDAR: &str = "query { viewer { contributionsCollection { contributionC
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Activity {
-    pub total: u32,
-    /// One count per day, oldest first, weeks starting on Sunday.
-    pub days: Vec<u32>,
+    /// Contributions in the last year and one count per day, oldest first, from a Sunday to today. None until GitHub answers.
+    pub calendar: Option<(u32, Vec<u32>)>,
     pub notifications: Vec<Event>,
+}
+
+impl Activity {
+    /// A failed request (`None`) keeps what was there.
+    fn update(&mut self, calendar: Option<(u32, Vec<u32>)>, notifications: Option<Vec<Event>>) {
+        if calendar.is_some() {
+            self.calendar = calendar;
+        }
+        if let Some(notifications) = notifications {
+            self.notifications = notifications;
+        }
+    }
 }
 
 pub fn parse_calendar(v: &Value) -> Option<(u32, Vec<u32>)> {
@@ -148,21 +159,10 @@ impl Client {
             .ok()
     }
 
-    pub fn fetch(&mut self) -> Option<Activity> {
-        let (total, days) = self
-            .graphql(CALENDAR)
-            .as_ref()
-            .and_then(parse_calendar)
-            .unwrap_or_default();
-        let notifications = self
-            .get("/notifications")
-            .map(|v| parse_notifications(&v))
-            .unwrap_or_default();
-        Some(Activity {
-            total,
-            days,
-            notifications,
-        })
+    pub fn fetch(&self, activity: &mut Activity) {
+        let calendar = self.graphql(CALENDAR).as_ref().and_then(parse_calendar);
+        let notifications = self.get("/notifications").as_ref().map(parse_notifications);
+        activity.update(calendar, notifications);
     }
 }
 
@@ -178,6 +178,20 @@ mod tests {
                       {"contributionDays":[{"contributionCount":4}]}]}}}}});
         assert_eq!(parse_calendar(&v), Some((5, vec![1, 0, 4])));
         assert_eq!(parse_calendar(&json!({"errors": []})), None);
+    }
+
+    #[test]
+    fn a_failed_request_keeps_the_last_data() {
+        let mut a = Activity::default();
+        a.update(None, None);
+        assert_eq!(a.calendar, None, "unknown is not zero");
+        let event = parse_notifications(&json!([{"updated_at": "2026-12-08T09:00:00Z", "subject": {}}]));
+        a.update(Some((5, vec![1, 4])), Some(event));
+        let before = a.clone();
+        a.update(None, None);
+        assert_eq!(a, before);
+        a.update(None, Some(Vec::new()));
+        assert_eq!((a.calendar.is_some(), a.notifications.len()), (true, 0));
     }
 
     #[test]
