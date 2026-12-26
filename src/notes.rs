@@ -2,7 +2,7 @@
 use crate::config;
 use crate::i18n::t;
 use crate::icons::Icon;
-use crate::theme::Palette;
+use crate::theme::{self, Palette};
 use crate::widgets;
 use eframe::egui::{self, RichText, Sense, Vec2, vec2};
 use serde::{Deserialize, Serialize};
@@ -78,6 +78,7 @@ impl Notes {
         }
         self.open = 0;
         self.switched = true;
+        self.deleting = None;
     }
 
     fn remove_open(&mut self) {
@@ -86,8 +87,8 @@ impl Notes {
             self.open = self.open.min(self.list.len().saturating_sub(1));
             self.switched = true;
             self.edited = Some(Instant::now());
-            self.save();
         }
+        self.deleting = None;
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, p: &Palette) {
@@ -169,22 +170,30 @@ impl Notes {
         if self.deleting.is_some_and(|at| at.elapsed() > CONFIRM) {
             self.deleting = None;
         }
-        let armed = self.deleting.is_some();
-        let hint = if armed {
-            t("Pulsa otra vez para borrar", "Click again to delete")
-        } else {
-            t("Borrar nota", "Delete note")
-        };
         let id = ui.scope_id().with("bin");
-        if widgets::icon_button(ui, p, bin, id, Icon::Trash, armed)
-            .on_hover_text(hint)
+        if self.deleting.is_some() {
+            // The question has to be seen: with the icon alone the first click looked ignored.
+            ui.ctx().request_repaint_after(CONFIRM);
+            let rect = egui::Rect::from_min_max(bin.left_top() - vec2(46.0, 2.0), bin.right_bottom() + vec2(0.0, 2.0));
+            let response = ui.interact(rect, id, Sense::click());
+            let red = theme::accent_color(theme::accent_index("red"), ui.ctx().theme());
+            ui.painter().rect_filled(rect, 6, p.border);
+            let font = egui::FontId::proportional(12.0);
+            let ask = t("¿Borrar?", "Delete?");
+            ui.painter()
+                .text(rect.center(), egui::Align2::CENTER_CENTER, ask, font, red);
+            if response.clicked() {
+                self.remove_open();
+            }
+        } else if widgets::icon_button(ui, p, bin, id, Icon::Trash, false)
+            .on_hover_text(t("Borrar nota", "Delete note"))
             .clicked()
         {
-            if armed {
+            if self.list[self.open].0.trim().is_empty() {
                 self.remove_open();
-                self.deleting = None;
             } else {
                 self.deleting = Some(Instant::now());
+                ui.ctx().request_repaint();
             }
         }
     }
@@ -200,16 +209,65 @@ mod tests {
         assert_eq!(Note("  ".into()).title(), "Nota nueva");
     }
 
-    #[test]
-    fn adding_twice_keeps_one_empty_note() {
-        let mut notes = Notes {
-            list: vec![Note("a".into())],
+    fn notes(list: &[&str]) -> Notes {
+        Notes {
+            list: list.iter().map(|n| Note((*n).into())).collect(),
             open: 0,
             edited: None,
             deleting: None,
             switched: false,
             focus: false,
+        }
+    }
+
+    /// Clicks at `pos` like a mouse: move, press and release in a frame each.
+    fn click(ctx: &egui::Context, notes: &mut Notes, pos: egui::Pos2) {
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
         };
+        for event in [egui::Event::PointerMoved(pos), button(true), button(false)] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(530.0, 200.0))),
+                events: vec![event],
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| notes.ui(ui, &theme::DARK));
+            out.textures_delta.clear();
+        }
+    }
+
+    #[test]
+    fn the_bin_asks_once_and_deletes() {
+        let ctx = egui::Context::default();
+        let (bin, text) = (egui::pos2(517.0, 13.0), egui::pos2(250.0, 60.0));
+        let mut notes = notes(&["a", "b", ""]);
+        // From the text, as when it has just been written.
+        click(&ctx, &mut notes, text);
+        assert!(ctx.text_edit_focused());
+        click(&ctx, &mut notes, bin);
+        assert_eq!((notes.list.len(), notes.deleting.is_some()), (3, true));
+        click(&ctx, &mut notes, bin);
+        assert_eq!((notes.list.len(), notes.deleting.is_some()), (2, false));
+        assert_eq!(notes.list[0].0, "b");
+        notes.open = 1;
+        click(&ctx, &mut notes, bin);
+        assert_eq!(notes.list.len(), 1, "an empty note needs no question");
+    }
+
+    #[test]
+    fn a_new_note_is_not_about_to_be_deleted() {
+        let mut notes = notes(&["a"]);
+        notes.deleting = Some(Instant::now());
+        notes.add();
+        assert!(notes.deleting.is_none());
+    }
+
+    #[test]
+    fn adding_twice_keeps_one_empty_note() {
+        let mut notes = notes(&["a"]);
         notes.add();
         notes.add();
         assert_eq!((notes.list.len(), notes.open), (2, 0));
