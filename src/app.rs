@@ -34,7 +34,9 @@ const TAB_ICON: f32 = 28.0;
 const TAB_ANIMATION: f32 = 0.2;
 /// Grace period before collapsing once the pointer leaves.
 const CLOSE_DELAY: Duration = Duration::from_millis(350);
-const TOP_MARGIN: f32 = 8.0;
+/// Below the tabs of a maximized browser.
+const TOP: f32 = 44.0;
+const MARGIN: f32 = 8.0;
 /// Accent swatches per row in settings (18 colors: 2 rows).
 const SWATCH_COLUMNS: usize = 9;
 const CREDIT_HEIGHT: f32 = 22.0;
@@ -48,7 +50,7 @@ const SETTLE: Duration = Duration::from_secs(1);
 
 /// Expanded size, shrunk to fit narrow (portrait) monitors.
 pub fn expanded_on(monitor: Vec2) -> Vec2 {
-    EXPANDED.min(monitor - Vec2::splat(TOP_MARGIN * 2.0)).max(COLLAPSED)
+    EXPANDED.min(monitor - vec2(MARGIN * 2.0, TOP + MARGIN)).max(COLLAPSED)
 }
 
 /// Window size at animation progress `t` (0 collapsed, 1 `expanded`), whole pixels.
@@ -172,11 +174,11 @@ pub const POSITIONS: [&str; 3] = ["left", "", "right"];
 /// Top position (`left`, `right`, else center) for a window of `size` on a monitor of `monitor` width.
 pub fn place(monitor: Vec2, size: Vec2, position: &str) -> egui::Pos2 {
     let x = match position {
-        "left" => TOP_MARGIN * 2.0,
-        "right" => monitor.x - size.x - TOP_MARGIN * 2.0,
+        "left" => MARGIN * 2.0,
+        "right" => monitor.x - size.x - MARGIN * 2.0,
         _ => (monitor.x - size.x) / 2.0,
     };
-    pos2(x.max(0.0), TOP_MARGIN)
+    pos2(x.max(0.0), TOP)
 }
 
 /// Visible tabs; the clock is always kept.
@@ -890,9 +892,9 @@ mod tests {
     #[test]
     fn places_on_monitor() {
         let monitor = vec2(1920.0, 1080.0);
-        assert_eq!(place(monitor, COLLAPSED, ""), pos2(885.0, TOP_MARGIN));
-        assert_eq!(place(monitor, COLLAPSED, "left").x, TOP_MARGIN * 2.0);
-        assert_eq!(place(monitor, COLLAPSED, "right").x, 1920.0 - 150.0 - TOP_MARGIN * 2.0);
+        assert_eq!(place(monitor, COLLAPSED, ""), pos2(885.0, TOP));
+        assert_eq!(place(monitor, COLLAPSED, "left").x, MARGIN * 2.0);
+        assert_eq!(place(monitor, COLLAPSED, "right").x, 1920.0 - 150.0 - MARGIN * 2.0);
     }
 
     #[test]
@@ -904,6 +906,9 @@ mod tests {
         let size = expanded_on(narrow);
         assert_eq!(size, vec2(464.0, 270.0));
         assert_eq!(place(narrow, size, "").x, 8.0);
+        let low = vec2(854.0, 300.0);
+        let bottom = place(low, expanded_on(low), "").y + expanded_on(low).y;
+        assert!(bottom <= low.y, "the open island ends inside the screen");
     }
 
     #[test]
