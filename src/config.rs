@@ -82,6 +82,8 @@ pub struct State {
     pub theme: String,
     /// `left`, `right` or empty for top center.
     pub position: String,
+    /// Sit below the tabs of a maximized browser.
+    pub lowered: bool,
     /// How alerts come into the pill: `side`, `none` or empty for from below.
     pub toast: String,
     /// Tab keys (`Tab::key`) left out of the island.
@@ -183,6 +185,7 @@ mod tests {
             lang: "en".into(),
             theme: "dark".into(),
             position: "left".into(),
+            lowered: true,
             toast: "side".into(),
             hidden: vec!["media".into()],
             over_fullscreen: true,
