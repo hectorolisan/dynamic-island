@@ -30,7 +30,7 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   `app::IslandApp`.
 - `src/app.rs` owns the UI state (`expanded`, `settings`, `tab`). `hover` expands while the pointer is over the
   window and collapses `CLOSE_DELAY` after it leaves. The gear (painted, no font has the glyph) opens the settings view:
-  autostart, accent color, theme (`theme::preference`), position (`place`: left/center/right), language, visible tabs
+  autostart, accent color, theme (`theme::preference`), position (`place`: left/center/right, `State::lowered` below the browser tabs), language, visible tabs
   (`State::hidden` by `Tab::key`, the clock always stays; a hidden clipboard stops polling) and the credit (only
   shown there, pinned to the bottom). All of it lives in `config::State`, kept in `IslandApp::state`. The collapsed pill (150×32) shows
   one centered label: the agent toast if any, else `Clock::compact` (time + pomodoro as a single `LayoutJob`). One pushes the other out over `SWAP` (`swap_offsets`, `State::toast`: from below, from the side or none). `place_window` resizes the viewport and recenters it at the top

@@ -34,9 +34,9 @@ const TAB_ICON: f32 = 28.0;
 const TAB_ANIMATION: f32 = 0.2;
 /// Grace period before collapsing once the pointer leaves.
 const CLOSE_DELAY: Duration = Duration::from_millis(350);
-/// Below the tabs of a maximized browser.
-const TOP: f32 = 44.0;
 const MARGIN: f32 = 8.0;
+/// Top edge below the tabs of a maximized browser (`State::lowered`).
+const LOWERED: f32 = 44.0;
 /// Accent swatches per row in settings (18 colors: 2 rows).
 const SWATCH_COLUMNS: usize = 9;
 const CREDIT_HEIGHT: f32 = 22.0;
@@ -49,8 +49,8 @@ const FOCUS_GRACE: Duration = Duration::from_millis(500);
 const SETTLE: Duration = Duration::from_secs(1);
 
 /// Expanded size, shrunk to fit narrow (portrait) monitors.
-pub fn expanded_on(monitor: Vec2) -> Vec2 {
-    EXPANDED.min(monitor - vec2(MARGIN * 2.0, TOP + MARGIN)).max(COLLAPSED)
+pub fn expanded_on(monitor: Vec2, top: f32) -> Vec2 {
+    EXPANDED.min(monitor - vec2(MARGIN * 2.0, top + MARGIN)).max(COLLAPSED)
 }
 
 /// Window size at animation progress `t` (0 collapsed, 1 `expanded`), whole pixels.
@@ -172,13 +172,13 @@ struct Pill {
 pub const POSITIONS: [&str; 3] = ["left", "", "right"];
 
 /// Top position (`left`, `right`, else center) for a window of `size` on a monitor of `monitor` width.
-pub fn place(monitor: Vec2, size: Vec2, position: &str) -> egui::Pos2 {
+pub fn place(monitor: Vec2, size: Vec2, position: &str, top: f32) -> egui::Pos2 {
     let x = match position {
         "left" => MARGIN * 2.0,
         "right" => monitor.x - size.x - MARGIN * 2.0,
         _ => (monitor.x - size.x) / 2.0,
     };
-    pos2(x.max(0.0), TOP)
+    pos2(x.max(0.0), top)
 }
 
 /// Visible tabs; the clock is always kept.
@@ -285,7 +285,8 @@ impl IslandApp {
         let Some(monitor) = ctx.input(|i| i.viewport().monitor_size) else {
             return;
         };
-        let size = size_at(t, expanded_on(monitor));
+        let top = if self.state.lowered { LOWERED } else { MARGIN };
+        let size = size_at(t, expanded_on(monitor, top));
         // Another screen can have the same size in points.
         let area = self.outside.as_ref().map(|o| o.get().monitor).unwrap_or_default();
         if self.placed_for.is_some_and(|(m, a, _)| (m, a) != (monitor, area)) {
@@ -303,6 +304,7 @@ impl IslandApp {
             monitor,
             size,
             &self.state.position,
+            top,
         )));
         self.placed_for = Some((monitor, area, size));
     }
@@ -607,6 +609,19 @@ impl IslandApp {
             self.placed_for = None;
             config::save_state(&self.state);
         }
+        let lowered = tinted(ui, p.tint("cyan"), |ui| {
+            ui.checkbox(
+                &mut self.state.lowered,
+                t(
+                    "Bajarla para no tapar las pestañas del navegador",
+                    "Lower it to clear the browser tabs",
+                ),
+            )
+        });
+        if lowered.changed() {
+            self.placed_for = None;
+            config::save_state(&self.state);
+        }
         let toasts = TOASTS.map(|c| (c, toast_label(c)));
         if let Some(c) = choice(
             ui,
@@ -892,29 +907,35 @@ mod tests {
     #[test]
     fn places_on_monitor() {
         let monitor = vec2(1920.0, 1080.0);
-        assert_eq!(place(monitor, COLLAPSED, ""), pos2(885.0, TOP));
-        assert_eq!(place(monitor, COLLAPSED, "left").x, MARGIN * 2.0);
-        assert_eq!(place(monitor, COLLAPSED, "right").x, 1920.0 - 150.0 - MARGIN * 2.0);
+        assert_eq!(place(monitor, COLLAPSED, "", MARGIN), pos2(885.0, MARGIN));
+        assert_eq!(place(monitor, COLLAPSED, "left", MARGIN).x, MARGIN * 2.0);
+        assert_eq!(
+            place(monitor, COLLAPSED, "right", MARGIN).x,
+            1920.0 - 150.0 - MARGIN * 2.0
+        );
     }
 
     #[test]
     fn rotated_monitor_recenters_and_fits() {
         let portrait = vec2(1080.0, 1920.0);
-        assert_eq!(place(portrait, COLLAPSED, "").x, 465.0);
-        assert_eq!(expanded_on(portrait), EXPANDED);
+        assert_eq!(place(portrait, COLLAPSED, "", MARGIN).x, 465.0);
+        assert_eq!(expanded_on(portrait, MARGIN), EXPANDED);
         let narrow = vec2(480.0, 854.0);
-        let size = expanded_on(narrow);
+        let size = expanded_on(narrow, MARGIN);
         assert_eq!(size, vec2(464.0, 270.0));
-        assert_eq!(place(narrow, size, "").x, 8.0);
+        assert_eq!(place(narrow, size, "", MARGIN).x, 8.0);
         let low = vec2(854.0, 300.0);
-        let bottom = place(low, expanded_on(low), "").y + expanded_on(low).y;
-        assert!(bottom <= low.y, "the open island ends inside the screen");
+        for top in [MARGIN, LOWERED] {
+            let size = expanded_on(low, top);
+            let bottom = place(low, size, "", top).y + size.y;
+            assert!(bottom <= low.y, "the open island ends inside the screen");
+        }
     }
 
     #[test]
     fn never_negative() {
-        assert_eq!(place(vec2(100.0, 100.0), EXPANDED, "").x, 0.0);
-        assert_eq!(place(vec2(100.0, 100.0), EXPANDED, "right").x, 0.0);
+        assert_eq!(place(vec2(100.0, 100.0), EXPANDED, "", MARGIN).x, 0.0);
+        assert_eq!(place(vec2(100.0, 100.0), EXPANDED, "right", MARGIN).x, 0.0);
     }
 
     #[test]
