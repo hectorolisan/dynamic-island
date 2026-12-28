@@ -122,6 +122,8 @@ Actions are pinned to commit SHAs with a version comment. No Dependabot: depende
   Linux window managers already do this.
 - `system::undo_minimize` (Windows, same thread): Windows minimizes the windows of a monitor that goes away (lid closed), so the island is
   restored without taking focus and `place_window` places it on the screen that is left.
+- Visible name: `desk-island` (window title, tray, Store, `PRIVACY.md`), because the Store rejected `dynamic-island` (policy 10.1.1.1). The repo, binary,
+  package identity, startup task id and data dir keep `dynamic-island`: renaming them would lose data.
 - Microsoft Store: `packaging/msix/build.ps1` packs the release `.exe` (identity from Partner Center, version from `Cargo.toml`); the release
   workflow leaves it as the `microsoft-store` artifact, unsigned because the Store signs it. `system::from_store` tells that build apart: startup
   through `StartupTask`, no release check, and no airplane mode or night light (policy 10.2.8, undocumented APIs). Update `PRIVACY.md` when

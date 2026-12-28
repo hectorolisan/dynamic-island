@@ -1,9 +1,9 @@
 # Privacy policy
 
-Last updated: 2026-12-23
+Last updated: 2026-12-28
 
-Dynamic Island has no account, no ads, no analytics and no server of its own. The developer receives nothing from it and never sees
-your data. It is not sold or shared with anyone: the only outside services it talks to are listed below.
+desk-island (the `dynamic-island` project on GitHub) has no account, no ads, no analytics and no server of its own. The developer
+receives nothing from it and never sees your data. It is not sold or shared with anyone: the only outside services it talks to are listed below.
 
 ## What stays on your computer
 

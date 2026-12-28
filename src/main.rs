@@ -41,7 +41,7 @@ fn main() -> eframe::Result {
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Dynamic Island")
+            .with_title("desk-island")
             .with_inner_size(app::COLLAPSED)
             .with_decorations(false)
             .with_transparent(true)

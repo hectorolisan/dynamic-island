@@ -371,7 +371,7 @@ impl Tray {
         let icon = tray_icon::Icon::from_rgba(pill_icon(32, 32), 32, 32).ok()?;
         let builder = tray_icon::TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            .with_tooltip("Dynamic Island");
+            .with_tooltip("desk-island");
         // Template icons follow the macOS menu bar color.
         #[cfg(target_os = "macos")]
         let builder = builder.with_icon_templated(icon);

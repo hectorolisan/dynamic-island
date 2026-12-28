@@ -9,7 +9,7 @@
   IgnorableNamespaces="uap uap10 desktop rescap">
   <Identity Name="hectorolisan.dynamic-island" Publisher="CN=8BD178E6-2D2C-433C-B098-8888DDAFC94F" Version="0.0.0.0" ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>dynamic-island</DisplayName>
+    <DisplayName>desk-island</DisplayName>
     <PublisherDisplayName>hectorolisan</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -23,7 +23,7 @@
   <Applications>
     <Application Id="App" Executable="dynamic-island.exe" uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
       <uap:VisualElements
-        DisplayName="dynamic-island"
+        DisplayName="desk-island"
         Description="Clock, media, AI usage, alerts, clipboard and system stats at the top of the screen"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -31,7 +31,7 @@
       <Extensions>
         <!-- TaskId is read by `system::startup_task`. -->
         <desktop:Extension Category="windows.startupTask" Executable="dynamic-island.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="dynamic-island" Enabled="true" DisplayName="dynamic-island" />
+          <desktop:StartupTask TaskId="dynamic-island" Enabled="true" DisplayName="desk-island" />
         </desktop:Extension>
       </Extensions>
     </Application>
