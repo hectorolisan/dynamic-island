@@ -17,6 +17,8 @@ receives nothing from it and never sees your data. It is not sold or shared with
 - **What is playing, system stats and connected radios**: shown and not saved.
 - **File search and converter**: the names of the files in your user folders are listed in memory for searching. Files you convert are
   read and written on your computer.
+- **Color picker**: on Windows it takes a picture of the screen when you press its button, only to show it while you choose. It stays in
+  memory until you click or cancel and is never saved.
 - **Claude Code and Codex**: their local logs and session files are read to count usage and show alerts. Your conversations are not sent
   anywhere.
 

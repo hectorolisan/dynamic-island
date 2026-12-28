@@ -152,6 +152,7 @@ pub fn flatten_window(_cc: &eframe::CreationContext<'_>) {}
 /// The island refuses focus, so a text field has to ask for it. Returns the window to give it back to.
 #[cfg(target_os = "windows")]
 pub fn take_focus(window: &impl raw_window_handle::HasWindowHandle) -> isize {
+    use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
     use windows::Win32::UI::WindowsAndMessaging::{
         GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, SetForegroundWindow, SetWindowLongPtrW, WS_EX_NOACTIVATE,
     };
@@ -162,6 +163,8 @@ pub fn take_focus(window: &impl raw_window_handle::HasWindowHandle) -> isize {
         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex & !(WS_EX_NOACTIVATE.0 as isize));
         let _ = SetForegroundWindow(hwnd);
+        // Hiding the island takes its keyboard away, and activating it does not bring it back.
+        let _ = SetFocus(Some(hwnd));
         front.0 as isize
     }
 }

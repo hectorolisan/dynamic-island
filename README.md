@@ -1,6 +1,6 @@
 # Dynamic Island
 
-Lightweight dynamic island for the desktop (Windows, macOS and Linux): clock, pomodoro, weather, search, quick controls, reminders, notes, now playing, AI usage, agent and GitHub notifications, clipboard history, file converter and system stats in a small always-on-top pill.
+Lightweight dynamic island for the desktop (Windows, macOS and Linux): clock, pomodoro, weather, search, quick controls, reminders, notes, now playing, AI usage, agent and GitHub notifications, clipboard history, file converter, color picker and system stats in a small always-on-top pill.
 
 - **Rust** — single native binary, starts with the system
 - **egui / eframe** — immediate-mode UI rendered with OpenGL (`glow`), repaints only when needed
@@ -45,6 +45,7 @@ Hide the ones you don't use in settings.
 | Alerts | Agents, reminders and GitHub |
 | Clipboard | Searchable history with pinned entries |
 | Convert | Drop a file on the island and pick a format; the original is never touched |
+| Color | Picks a color from the screen or reads one you type, in Hex, RGB, HSL, HSV, OKLCH and CMYK (Linux needs `hyprpicker` on Wayland or `xcolor` on X11 to pick) |
 | System | CPU, memory, GPU, battery, network, disk and busiest apps |
 | Usage | Time spent in each app (Windows only, off until you turn it on, never leaves the computer) |
 
@@ -87,6 +88,7 @@ dynamic-island/
 │   ├── reminders.rs     # reminders written as text
 │   ├── calendar.rs      # month view
 │   ├── notes.rs         # plain text notes
+│   ├── color.rs         # color formats and tab
 │   ├── convert.rs       # file converter
 │   ├── usage.rs         # time spent in each app
 │   ├── update.rs        # newer release check
