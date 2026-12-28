@@ -3,6 +3,7 @@ use crate::{
     ai::Ai,
     clipboard::Clipboard,
     clock::Clock,
+    color::Colors,
     config,
     controls::Controls,
     convert::Convert,
@@ -29,7 +30,7 @@ use std::time::{Duration, Instant};
 pub const COLLAPSED: Vec2 = vec2(150.0, 32.0);
 const EXPANDED: Vec2 = vec2(560.0, 270.0);
 /// Width of a tab without its name.
-const TAB_ICON: f32 = 28.0;
+const TAB_ICON: f32 = 26.0;
 /// Seconds for the tab highlight slide and the pane fade-in.
 const TAB_ANIMATION: f32 = 0.2;
 /// Grace period before collapsing once the pointer leaves.
@@ -71,12 +72,13 @@ pub enum Tab {
     Notifications,
     Clipboard,
     Convert,
+    Color,
     Stats,
     Usage,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 13] = [
+    pub const ALL: [Tab; 14] = [
         Tab::Clock,
         Tab::Weather,
         Tab::Search,
@@ -88,6 +90,7 @@ impl Tab {
         Tab::Notifications,
         Tab::Clipboard,
         Tab::Convert,
+        Tab::Color,
         Tab::Stats,
         Tab::Usage,
     ];
@@ -106,6 +109,7 @@ impl Tab {
             Tab::Notifications => "notifications",
             Tab::Clipboard => "clipboard",
             Tab::Convert => "convert",
+            Tab::Color => "color",
             Tab::Stats => "stats",
             Tab::Usage => "usage",
         }
@@ -124,6 +128,7 @@ impl Tab {
             Tab::Notifications => t("Avisos", "Alerts"),
             Tab::Clipboard => t("Portapapeles", "Clipboard"),
             Tab::Convert => t("Convertir", "Convert"),
+            Tab::Color => "Color",
             Tab::Stats => t("Sistema", "System"),
             Tab::Usage => t("Uso", "Usage"),
         }
@@ -142,6 +147,7 @@ impl Tab {
             Tab::Notifications => Icon::Bell,
             Tab::Clipboard => Icon::Clipboard,
             Tab::Convert => Icon::Convert,
+            Tab::Color => Icon::Dropper,
             Tab::Stats => Icon::Pulse,
             Tab::Usage => Icon::Hourglass,
         }
@@ -209,6 +215,7 @@ pub struct IslandApp {
     reminders: Reminders,
     notes: Notes,
     convert: Convert,
+    color: Colors,
     stats: Stats,
     update: Update,
     usage: Usage,
@@ -223,6 +230,8 @@ pub struct IslandApp {
     visible: bool,
     /// Hidden for now behind a fullscreen app.
     covered: bool,
+    /// What the window was last told, see `show_window`.
+    shown: bool,
     outside: Option<Shared<Outside>>,
     /// A text field has the keyboard: since when, and the window that had it before.
     typing: Option<(Instant, isize)>,
@@ -262,6 +271,7 @@ impl IslandApp {
             reminders: Reminders::new(),
             notes: Notes::new(),
             convert: Convert::default(),
+            color: Colors::default(),
             stats: Stats::new(&cc.egui_ctx),
             update: Update::new(&cc.egui_ctx),
             usage,
@@ -274,6 +284,7 @@ impl IslandApp {
             hotkeys: Hotkeys::new(&cc.egui_ctx),
             visible: true,
             covered: false,
+            shown: true,
             outside: system::outside(cc),
             typing: None,
             autostart: system::autostart_enabled(),
@@ -506,6 +517,9 @@ impl IslandApp {
                     let over = ui.input(|i| !i.raw.hovered_files.is_empty());
                     self.convert.ui(ui, p, over);
                 }
+                Tab::Color => {
+                    self.color.ui(ui, p);
+                }
                 Tab::Stats => self.stats.ui(ui, p),
                 Tab::Clipboard => self.clipboard.ui(ui, p),
                 Tab::Media => self.media.ui(ui, p),
@@ -515,25 +529,23 @@ impl IslandApp {
         });
     }
 
-    fn show_window(&self, ctx: &egui::Context) {
-        ctx.send_viewport_cmd(ViewportCommand::Visible(self.visible && !self.covered));
+    fn show_window(&mut self, ctx: &egui::Context) {
+        let show = self.visible && !self.covered && !self.color.picking();
+        if show != self.shown {
+            self.shown = show;
+            ctx.send_viewport_cmd(ViewportCommand::Visible(show));
+        }
     }
 
     /// Hides the island behind fullscreen apps and brings it back after.
-    fn check_cover(&mut self, ctx: &egui::Context) {
+    fn check_cover(&mut self) {
         let fullscreen = self.outside.as_ref().is_some_and(|o| o.get().fullscreen);
         let covered = fullscreen && !self.state.over_fullscreen && !self.pinned;
-        if covered != self.covered {
-            self.covered = covered;
-            self.show_window(ctx);
-        }
+        self.covered = covered;
     }
 
-    fn hotkey(&mut self, ctx: &egui::Context, key: Hotkey) {
-        if !self.visible || self.covered {
-            (self.visible, self.covered) = (true, false);
-            self.show_window(ctx);
-        }
+    fn hotkey(&mut self, key: Hotkey) {
+        self.visible = true;
         match key {
             Hotkey::Pin => {
                 self.pinned = !self.pinned;
@@ -784,18 +796,20 @@ impl eframe::App for IslandApp {
         let actions = self.tray.as_ref().map(Tray::actions).unwrap_or_default();
         for action in actions {
             match action {
-                Action::Toggle => {
-                    self.visible = !self.visible;
-                    self.show_window(ctx);
-                }
+                Action::Toggle => self.visible = !self.visible,
                 Action::Quit => ctx.send_viewport_cmd(ViewportCommand::Close),
             }
         }
         let keys = self.hotkeys.as_ref().map(Hotkeys::pressed).unwrap_or_default();
         for key in keys {
-            self.hotkey(ctx, key);
+            self.hotkey(key);
         }
-        self.check_cover(ctx);
+        if self.color.picked() {
+            // Back on the color, open until the pointer comes and goes.
+            (self.pinned, self.expanded) = (true, true);
+        }
+        self.check_cover();
+        self.show_window(ctx);
         self.reminders.update(ctx);
         self.notes.update(ctx);
     }
