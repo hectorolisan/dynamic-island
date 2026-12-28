@@ -21,7 +21,10 @@ Lightweight dynamic island for the desktop (Windows, macOS and Linux): clock, po
 
 ## Install
 
-Download the binary for your OS from [Releases](https://github.com/hectorolisan/dynamic-island/releases) (built for
+On Windows, get it from the [Microsoft Store](https://apps.microsoft.com/detail/9MT4VP3CZ24R), where it is called **desk-island**:
+signed by Microsoft and updated by the Store. That build leaves out airplane mode and night light, which the Store does not allow.
+
+Or download the binary for your OS from [Releases](https://github.com/hectorolisan/dynamic-island/releases) (built for
 each `v*` tag by `.github/workflows/release.yml`), or build it with `cargo install --path . --locked`. The first run
 registers it to start with the system. Each binary ships with a `.sha256` file to check the download.
 
